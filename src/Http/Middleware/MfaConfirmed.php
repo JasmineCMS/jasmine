@@ -5,6 +5,7 @@ namespace Jasmine\Jasmine\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
+use Jasmine\Jasmine\Http\TrustedDevice;
 use Jasmine\Jasmine\Models\JasmineUser;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,9 +19,7 @@ class MfaConfirmed
         if ($user === null) return $next($request);
 
         if ($user->hasTwoFactor()) {
-            if ($request->session()->get('jasmine.2fa_confirmed') === $user->getKey()) {
-                return $next($request);
-            }
+            if (static::confirmed($user)) return $next($request);
 
             return redirect()->guest(route('jasmine.2fa'));
         }
@@ -39,9 +38,23 @@ class MfaConfirmed
      * (e.g. broadcast channel auth, which may arrive through the host's own route).
      */
     public static function satisfiedBy(JasmineUser $user): bool {
-        if ($user->hasTwoFactor()) return session('jasmine.2fa_confirmed') === $user->getKey();
+        if ($user->hasTwoFactor()) return static::confirmed($user);
 
         return !static::requiredFor($user);
+    }
+
+    /**
+     * Whether this session has passed the second factor — either in this session,
+     * or earlier on a device the user chose to trust, in which case the session
+     * is marked confirmed so later requests skip the cookie check.
+     */
+    public static function confirmed(JasmineUser $user): bool {
+        if (session('jasmine.2fa_confirmed') === $user->getKey()) return true;
+        if (!TrustedDevice::trusts(request(), $user)) return false;
+
+        session(['jasmine.2fa_confirmed' => $user->getKey()]);
+
+        return true;
     }
 
     /**

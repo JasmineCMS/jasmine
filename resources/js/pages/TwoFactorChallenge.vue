@@ -8,15 +8,20 @@ import type {route as routeFn} from 'ziggy-js';
 const props = defineProps<{
   hasOtp: boolean;
   hasWebauthn: boolean;
+  trustDeviceDays: number;
 }>();
 
 const route = inject('route') as typeof routeFn;
 
 const {t} = useI18n();
 
+// Shared by both factors: skip the challenge on this device next time.
+const trustDevice = ref(false);
+
 // ---- OTP ----
 const otpForm = useForm({code: ''});
-const submitOtp = () => otpForm.post(route('jasmine.2fa.otp'));
+const submitOtp = () =>
+  otpForm.transform((data) => ({...data, trust_device: trustDevice.value})).post(route('jasmine.2fa.otp'));
 
 // ---- WebAuthn ----
 const busy = ref(false);
@@ -80,7 +85,7 @@ const useSecurityKey = async () => {
     // 4. Submit via Inertia; the controller redirects on success.
     router.post(
       route('jasmine.2fa.webauthn'),
-      {credential: payload as any},
+      {credential: payload as any, trust_device: trustDevice.value},
       {
         onError: () => (webauthnError.value = t('auth.security_key_failed')),
       },
@@ -171,6 +176,22 @@ const useSecurityKey = async () => {
         </span>
       </button>
     </form>
+
+    <!-- Trust this device: applies to whichever factor is used -->
+    <label v-if="props.trustDeviceDays > 0" class="mt-5 flex items-center gap-2.5 cursor-pointer group/check">
+      <span class="relative">
+        <input v-model="trustDevice" type="checkbox" name="trust_device" class="sr-only peer" />
+        <span
+          class="w-5 h-5 group rounded-md border border-white/30 bg-white/10 peer-checked:bg-fuchsia-500 peer-checked:border-fuchsia-400 transition-all duration-200 flex items-center justify-center"
+        >
+          <i class="text-xs fas fa-check text-white opacity-0 group-peer-checked:opacity-100" />
+        </span>
+      </span>
+      <span
+        class="text-white/80 text-sm group-hover/check:text-white/80 transition-colors"
+        v-text="$t('auth.trust_device', {days: props.trustDeviceDays})"
+      />
+    </label>
 
     <form class="mt-6 flex justify-center" @submit.prevent="router.post(route('jasmine.logout'))">
       <button

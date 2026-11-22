@@ -22,6 +22,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Jasmine\Jasmine\Facades\Jasmine;
+use Jasmine\Jasmine\Http\Middleware\MfaConfirmed;
+use Jasmine\Jasmine\Http\TrustedDevice;
 use Jasmine\Jasmine\Models\JasmineUser;
 use Jasmine\Jasmine\WebAuthn\WebAuthnService;
 use PragmaRX\Google2FA\Google2FA;
@@ -335,6 +337,7 @@ class AuthController extends Controller
         $res = static::broker()->reset($data, function (Authenticatable $user, $password) {
             $user->password = Hash::make($password);
             $user->setRememberToken(Str::random(60));
+            TrustedDevice::forgetAll($user);
             $user->save();
             event(new PasswordReset($user));
             static::guard()->login($user);
@@ -354,13 +357,14 @@ class AuthController extends Controller
         /** @var JasmineUser $user */
         $user = static::guard()->user();
 
-        if (!$user->hasTwoFactor() || session('jasmine.2fa_confirmed') === $user->getKey()) {
+        if (!$user->hasTwoFactor() || MfaConfirmed::confirmed($user)) {
             return redirect()->intended(route('jasmine.dashboard'));
         }
 
         return Inertia::render('TwoFactorChallenge', [
-            'hasOtp'      => (bool)$user->otp_secret,
-            'hasWebauthn' => $user->webauthnCredentials()->exists(),
+            'hasOtp'          => (bool)$user->otp_secret,
+            'hasWebauthn'     => $user->webauthnCredentials()->exists(),
+            'trustDeviceDays' => TrustedDevice::days(),
         ]);
     }
 
@@ -372,7 +376,7 @@ class AuthController extends Controller
         $rlKey = "jasmine:otp|{$user->getAuthIdentifier()}";
         $this->ensureNotRateLimited($rlKey, (int)config('jasmine.auth.rate_limits.otp.attempts', 5), 'code');
 
-        $request->validate(['code' => [
+        $request->validate(['trust_device' => ['nullable', 'boolean'], 'code' => [
             'required', 'digits:6',
             function (string $attribute, mixed $value, \Closure $fail) use ($user, $rlKey) {
                 $timestamp = new Google2FA()->verifyKeyNewer(
@@ -393,9 +397,7 @@ class AuthController extends Controller
 
         RateLimiter::clear($rlKey);
         session(['jasmine.2fa_confirmed' => $user->getKey()]);
-
-        // NOTE: "remember this device" intentionally removed — returns with the
-        // trusted-devices slice (and reads via MfaConfirmed, not a dangling cookie).
+        if ($request->boolean('trust_device')) TrustedDevice::remember($user);
 
         return Inertia::location(session('url.intended', route('jasmine.dashboard')));
     }
@@ -418,7 +420,10 @@ class AuthController extends Controller
         $rlKey = "jasmine:webauthn|{$user->getAuthIdentifier()}";
         $this->ensureNotRateLimited($rlKey, (int)config('jasmine.auth.rate_limits.webauthn.attempts', 5), 'credential');
 
-        $data = $request->validate(['credential' => ['required', 'array']]);
+        $data = $request->validate([
+            'credential'   => ['required', 'array'],
+            'trust_device' => ['nullable', 'boolean'],
+        ]);
 
         $optionsJson = $request->session()->pull('jasmine.webauthn_assertion');
         if (!$optionsJson) {
@@ -438,6 +443,7 @@ class AuthController extends Controller
 
         RateLimiter::clear($rlKey);
         session(['jasmine.2fa_confirmed' => $user->getKey()]);
+        if ($request->boolean('trust_device')) TrustedDevice::remember($user);
 
         return Inertia::location(session('url.intended', route('jasmine.dashboard')));
     }

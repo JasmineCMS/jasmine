@@ -8,6 +8,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Jasmine\Jasmine\Http\Middleware\MfaConfirmed;
+use Jasmine\Jasmine\Http\TrustedDevice;
 use Jasmine\Jasmine\Models\JasmineUser;
 use Jasmine\Jasmine\Models\JasmineWebauthnCredential;
 use Jasmine\Jasmine\WebAuthn\WebAuthnService;
@@ -76,7 +77,10 @@ class ProfileController extends Controller
 
         $user = $this->user();
         $user->password = bcrypt($data['new_password']);
-        if ($data['forget_remembered_devices'] ?? false) $user->setRememberToken(Str::random(60));
+        if ($data['forget_remembered_devices'] ?? false) {
+            $user->setRememberToken(Str::random(60));
+            TrustedDevice::forgetAll($user);
+        }
         $user->save();
 
         return back()->with('swal', $this->savedToast());
@@ -155,7 +159,7 @@ class ProfileController extends Controller
             }
 
             $user->otp_secret = null;
-            $user->otp_remember_token = null;
+            TrustedDevice::forgetAll($user);
             $user->save();
             session()->forget('jasmine.2fa_confirmed');
 
@@ -227,6 +231,10 @@ class ProfileController extends Controller
         }
 
         $credential->delete();
+
+        // A removed key may be a lost one — don't let devices it vouched for skip MFA.
+        TrustedDevice::forgetAll($user);
+        $user->save();
 
         return back()->with('swal', $this->savedToast('Security key removed'));
     }

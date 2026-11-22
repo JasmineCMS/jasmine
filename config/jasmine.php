@@ -22,9 +22,15 @@ return [
         | and cannot remove their last remaining factor. Sessions whose latest
         | login came through an SSO provider registered with `mfaTrusted`
         | (the default) are exempt — that IdP is trusted to enforce its own MFA.
+        |
+        | trust_device_days  how long "Don't ask again on this device" lasts after
+        |                    a successful challenge; 0 hides the option. Trust is
+        |                    revoked everywhere on a password reset, on "forget
+        |                    remembered devices", and when a factor is removed.
         */
         'mfa'         => [
-            'required' => env('JASMINE_MFA_REQUIRED', false),
+            'required'          => env('JASMINE_MFA_REQUIRED', false),
+            'trust_device_days' => env('JASMINE_MFA_TRUST_DEVICE_DAYS', 30),
         ],
 
         /*

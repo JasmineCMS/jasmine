@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Jasmine\Jasmine\Events\JasmineNotificationsUpdated;
 use Jasmine\Jasmine\Facades\Jasmine;
+use Jasmine\Jasmine\Http\Controllers\AuthController;
 use Jasmine\Jasmine\Http\Middleware\EnforceIdleTimeout;
 use Jasmine\Jasmine\Http\Middleware\MfaConfirmed;
 use Jasmine\Jasmine\Models\JasmineUser;
@@ -213,6 +214,56 @@ it('keeps polls from extending the idle window', function () {
 
     $this->travel(5)->minutes();
     $this->get(route('jasmine.dashboard'))->assertRedirect(route('jasmine.login'));
+});
+
+function rememberedCookie(JasmineUser $user): string {
+    $guard = AuthController::guard();
+
+    return $user->getKey() . '|' . $user->getRememberToken() . '|' . $guard->hashPasswordForCookie($user->getAuthPassword());
+}
+
+it('does not cycle the remember token when a session idles out', function () {
+    // SessionGuard::logout() cycles it, which would sign out every other remembered device
+    config(['session.lifetime' => 120]);
+    $user = JasmineUser::factory()->create(['remember_token' => 'other-devices-token']);
+    $this->actingAs($user, config('jasmine.auth.guard'));
+
+    $this->withSession([EnforceIdleTimeout::KEY => now()->subMinutes(121)->getTimestamp()])
+        ->get(route('jasmine.dashboard'))
+        ->assertRedirect(route('jasmine.login'));
+
+    expect($user->fresh()->remember_token)->toBe('other-devices-token');
+});
+
+it('lets remember-me carry a remembered device past an idle timeout', function () {
+    config(['session.lifetime' => 120]);
+    $user = JasmineUser::factory()->create(['remember_token' => 'device-token']);
+    $this->actingAs($user, config('jasmine.auth.guard'));
+    $before = session()->getId();
+
+    $this->withSession([EnforceIdleTimeout::KEY => now()->subMinutes(121)->getTimestamp()])
+        ->withCookie(AuthController::guard()->getRecallerName(), rememberedCookie($user))
+        ->get(route('jasmine.dashboard'))
+        ->assertOk()
+        ->assertSessionHas(EnforceIdleTimeout::KEY, now()->getTimestamp());
+
+    // a fresh session, as if the old one had expired
+    expect(session()->getId())->not->toBe($before)
+        ->and($user->fresh()->remember_token)->toBe('device-token');
+});
+
+it('signs out an idle session whose remember cookie is stale', function () {
+    config(['session.lifetime' => 120]);
+    $user = JasmineUser::factory()->create(['remember_token' => 'device-token']);
+    $cookie = rememberedCookie($user);
+    $user->forceFill(['remember_token' => 'cycled-elsewhere'])->save();
+    $this->actingAs($user, config('jasmine.auth.guard'));
+
+    $this->withSession([EnforceIdleTimeout::KEY => now()->subMinutes(121)->getTimestamp()])
+        ->withCookie(AuthController::guard()->getRecallerName(), $cookie)
+        ->get(route('jasmine.dashboard'))
+        ->assertRedirect(route('jasmine.login'))
+        ->assertCookieExpired(AuthController::guard()->getRecallerName());
 });
 
 // ---------------------------------------------------------------------------

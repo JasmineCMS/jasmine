@@ -27,7 +27,8 @@
     "or": "או",
     "authentication_code": "קוד אימות",
     "verify": "אמת",
-    "cancel_and_sign_out": "ביטול והתנתקות"
+    "cancel_and_sign_out": "ביטול והתנתקות",
+    "trust_device": "אל תבקש שוב במכשיר זה למשך {days} ימים"
   },
   "layout": {
     "close_menu": "סגור תפריט",

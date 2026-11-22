@@ -31,7 +31,8 @@
     "or": "or",
     "authentication_code": "Authentication code",
     "verify": "Verify",
-    "cancel_and_sign_out": "Cancel and sign out"
+    "cancel_and_sign_out": "Cancel and sign out",
+    "trust_device": "Don't ask again on this device for {days} days"
   },
   "layout": {
     "close_menu": "Close menu",
