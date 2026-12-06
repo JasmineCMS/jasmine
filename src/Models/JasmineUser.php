@@ -32,6 +32,7 @@ use Jasmine\Jasmine\Notifications\OnboardingInvite;
 /**
  * @property string      $name
  * @property string      $email
+ * @property string|null $locale the ui locale they last chose
  * @property bool        $admin
  * @property ArrayObject $permissions
  * @property string      $password
