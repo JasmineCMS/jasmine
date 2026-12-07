@@ -131,8 +131,10 @@ Jasmine::registerBreadable(\App\Models\MyModel::class, menuPriority: 10);
 ```
 
 Registering a breadable automatically registers its permissions
-(`browse`, `read`, `edit`, `add`, `delete`) and, unless disabled, a sidebar menu item
-that is hidden from users lacking the `browse` permission.
+(`browse`, `read`, `edit`, `add`, `delete`, `export`) and, unless disabled, a sidebar menu item
+that is hidden from users lacking the `browse` permission. A breadable that uses the
+`Translatable` trait registers them as localized, so each may also be granted for one locale
+(see [Permissions](#permissions)).
 
 ### Pages
 
@@ -150,7 +152,8 @@ Jasmine::registerPage(\App\Pages\Home::class, menuPriority: 10);
 
 Registering a page automatically registers its permissions (`read`, `edit`, `add`)
 and, unless disabled, a submenu item under the "pages" sidebar menu that is hidden
-from users lacking the `read` permission.
+from users lacking the `read` permission. As with breadables, a `Translatable` page's
+permissions may also be granted per locale.
 
 ### Custom assets
 
@@ -172,13 +175,54 @@ Jasmine::registerPermission('reports.sales.view');
 Jasmine::registerPermission('reports.sales.export');
 ```
 
-Registered permissions are automatically rendered in the role edit screen as grouped
-switches — each dot segment becomes a group.
-
 Breadables and pages register their own permissions automatically
-(`models.{key}.{browse|read|edit|add|delete}` and `pages.{slug}.{read|edit|add}`).
+(`models.{key}.{browse|read|edit|add|delete|export}` and `pages.{slug}.{read|edit|add}`).
 
-You can check permissions on a user with `$user->jCan('models.post.edit')`.
+Registered permissions are rendered on the user edit screen:
+
+- each breadable and page is a row of a matrix, with a column per standard action
+  (`browse`, `read`, `edit`, `add`, `delete`, `export`); any other action registered on it,
+  such as `models.contracts.renew`, is a tick at the end of its row
+- every other permission is listed in a section named by the first segment of its key:
+  `reports.sales.view` reads "Sales · View" under "Reports"
+- granted patterns such as `models.*`, and grants no longer registered, are kept, and shown
+  as tags you can remove
+
+To translate a section item's label, add `PermissionsField.permissions.{permission}` to your
+interface locale files.
+
+You can check permissions on a user with `$user->jCan('models.post.edit')`. A granted
+permission may hold `*` as a wildcard: `models.*` covers every model.
+
+#### Permissions per locale
+
+A localized permission may be granted for every content locale, or for one:
+
+| Granted                   | Covers                 |
+|---------------------------|------------------------|
+| `models.posts.edit`       | editing in any locale  |
+| `models.posts.edit:he`    | editing in Hebrew only |
+
+Breadables and pages that use `Translatable` register theirs as localized. On the permissions
+screen, a row's "Locales" button opens a box per locale. Their browse and edit screens open on,
+and offer only, the locales the user may use, and every route checks the locale it works in.
+Deleting a record removes all its locales, so `delete:he` is permission to delete while working
+in Hebrew.
+
+Register a permission of your own as localized with:
+
+```php
+Jasmine::registerPermission('reports.sales.view', localized: true);
+```
+
+Check a localized permission with `jCanIn()`: with a locale, may they do it in that locale; with
+none, may they do it in any locale at all. Use the latter for menus and the like, as `jCan()`
+alone does not see a grant for one locale.
+
+```php
+$user->jCanIn('models.posts.edit', 'he'); // models.posts.edit or models.posts.edit:he
+$user->jCanIn('models.posts.edit');       // models.posts.edit, or any models.posts.edit:{locale}
+```
 
 ### SideBarMenuItems
 
