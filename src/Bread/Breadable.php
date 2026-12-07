@@ -82,6 +82,9 @@ trait Breadable
     public function browseActions(): array {
         $context = new BreadableContext($this::getBreadableKey(), $this::class);
 
+        // the row's links stay in the content locale browsed
+        $locale = $context->isLocalized() && is_string($l = request()->input('_locale')) ? ['_locale' => $l] : [];
+
         return [
             'view'   => $this->getPublicUrl() ? Action::for(name: 'view', icon: 'bi-link',
                 url: $this->getPublicUrl(),
@@ -92,6 +95,7 @@ trait Breadable
                 url: route('jasmine.bread.edit', [
                     'breadable'   => $this::getBreadableKey(),
                     'breadableId' => $this->getKey(),
+                    ...$locale,
                 ]),
                 permission: $context->permission('edit'),
             ),
@@ -99,6 +103,7 @@ trait Breadable
                 url: route('jasmine.bread.clone', [
                     'breadable'   => $this::getBreadableKey(),
                     'breadableId' => $this->getKey(),
+                    ...$locale,
                 ]),
                 permission: $context->permission('read'),
             ),
@@ -106,6 +111,7 @@ trait Breadable
                 url: route('jasmine.bread.delete', [
                     'breadable'   => $this::getBreadableKey(),
                     'breadableId' => $this->getKey(),
+                    ...$locale,
                 ]),
                 permission: $context->permission('delete'),
                 confirm: ['are_you_sure_you_want_to_delete' => ['i' => $this->getTitle()]],

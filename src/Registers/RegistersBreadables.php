@@ -2,6 +2,7 @@
 
 namespace Jasmine\Jasmine\Registers;
 
+use Jasmine\Jasmine\Bread\BreadableContext;
 use Jasmine\Jasmine\Bread\BreadableInterface;
 use Jasmine\Jasmine\Exceptions\MustImplementBreadableInterface;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
@@ -38,9 +39,11 @@ trait RegistersBreadables
             'href'     => route('jasmine.bread.index', $key),
             'is-route' => ['r' => 'jasmine.bread.*', 'p' => ['breadable' => $key]],
             'icon'     => $breadable::getMenuIcon(),
-            'hidden'   => !AuthController::guard()->user()->jCan('models.' . $key . '.browse'),
+            'hidden'   => !AuthController::guard()->user()->jCanIn('models.' . $key . '.browse'),
         ], $menuPriority);
 
-        foreach (['browse', 'read', 'edit', 'add', 'delete', 'export'] as $i) $this->registerPermission("models.$key.$i");
+        $localized = BreadableContext::localized($breadable);
+        foreach (['browse', 'read', 'edit', 'add', 'delete', 'export'] as $i)
+            $this->registerPermission("models.$key.$i", $localized);
     }
 }

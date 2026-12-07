@@ -2,18 +2,25 @@
 
 namespace Jasmine\Jasmine\Registers;
 
-use Illuminate\Support\Arr;
-use Jasmine\Jasmine\Bread\Fields\AbstractField;
-use Jasmine\Jasmine\Bread\Fields\GroupedField;
-use Jasmine\Jasmine\Bread\Fields\SwitchField;
+use Jasmine\Jasmine\Bread\BreadableContext;
 
 trait RegistersPermissions
 {
     /** @var array<string, string> */
     private array $permissions = [];
 
-    public function registerPermission(string $key): void {
+    /** @var array<string, true> the permissions that may also be granted for a single locale */
+    private array $localizedPermissions = [];
+
+    /**
+     * @param bool $localized whether it may also be granted for one content locale at a time, as `$key:he`;
+     *                        `$key` itself then grants it in every locale
+     */
+    public function registerPermission(string $key, bool $localized = false): void {
         $this->permissions[$key] = $key;
+
+        if ($localized) $this->localizedPermissions[$key] = true;
+        else unset($this->localizedPermissions[$key]);
     }
 
     /** @return array<string, string> */
@@ -21,31 +28,18 @@ trait RegistersPermissions
         return $this->permissions;
     }
 
-    /** @return list<AbstractField> */
-    public function getPermissionFields(): array {
-        return $this->buildPermissionFields(Arr::undot($this->permissions));
+    public function isLocalizedPermission(string $key): bool {
+        return isset($this->localizedPermissions[$key]);
     }
 
-    /**
-     * @param array<string, mixed> $tree
-     * @return list<AbstractField>
-     */
-    private function buildPermissionFields(array $tree, int $depth = 0): array {
-        $fields = [];
-        foreach ($tree as $key => $value) {
-            $fields[] = is_array($value)
-                ? new GroupedField($key)->setFields($this->buildPermissionFields($value, $depth + 1))
-                : $this->buildLeafField($key, (string)$value, $depth);
+    /** @return list<string> every grant there is: each permission, and each localized one in each content locale */
+    public function getGrantablePermissions(): array {
+        $res = [];
+        foreach ($this->permissions as $key) {
+            $res[] = $key;
+            if ($this->isLocalizedPermission($key)) foreach (BreadableContext::contentLocales() as $l) $res[] = "$key:$l";
         }
 
-        return $fields;
-    }
-
-    private function buildLeafField(string $key, string $fullPermission, int $depth): SwitchField {
-        $field = new SwitchField($key);
-
-        return $depth === 0
-            ? $field->setLabel($fullPermission)
-            : $field->setWidth(2);
+        return $res;
     }
 }

@@ -11,21 +11,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Jasmine\Jasmine\Bread\Breadable;
 use Jasmine\Jasmine\Bread\BreadableContext;
 use Jasmine\Jasmine\Bread\BreadableInterface;
-use Jasmine\Jasmine\Bread\Fields\GroupedField;
 use Jasmine\Jasmine\Bread\Fields\InputField;
+use Jasmine\Jasmine\Bread\Fields\PermissionsField;
 use Jasmine\Jasmine\Bread\Fields\SwitchField;
 use Jasmine\Jasmine\Bread\Manifest\Action;
 use Jasmine\Jasmine\Bread\Manifest\Column;
 use Jasmine\Jasmine\Bread\Manifest\Section;
 use Jasmine\Jasmine\Database\Factories\JasmineUserFactory;
-use Jasmine\Jasmine\Facades\Jasmine;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
 use Jasmine\Jasmine\Notifications\OnboardingInvite;
 
@@ -121,6 +119,14 @@ class JasmineUser extends Authenticatable implements BreadableInterface
         // TODO: roles
     }
 
+    /**
+     * A permission that may be granted for every locale (`models.articles.edit`) or for one (`models.articles.edit:he`).
+     * With a locale: may they do it in that locale? Without one: may they do it in any locale at all?
+     */
+    public function jCanIn(string $permission, ?string $locale = null): bool {
+        return $this->jCan($permission) || $this->jCan("$permission:" . ($locale ?? '*'));
+    }
+
     public static function getMenuIcon(): string {
         return 'bi-people';
     }
@@ -151,14 +157,14 @@ class JasmineUser extends Authenticatable implements BreadableInterface
         if ($ent->exists) $unique->ignore($ent->getKey());
 
         return [
-            new Section(4, 'Details', [
+            new Section(12, 'Details', [
                 InputField::for('name')->setValidation(['required'])->setWidth(3),
                 InputField::for('email')->setOptions(['type' => 'email'])->setWidth(9)
                     ->setValidation(['required', $unique]),
             ]),
-            new Section(4, 'Access', [
+            new Section(12, 'Access', [
                 SwitchField::for('admin')->setDescription('Admins have access to everything'),
-                GroupedField::for('permissions')->setFields(Jasmine::getPermissionFields()),
+                PermissionsField::for('permissions')->setValidation(['array']),
                 // TODO: roles
             ]),
         ];
@@ -169,7 +175,7 @@ class JasmineUser extends Authenticatable implements BreadableInterface
 
         // normalize permissions
         if ($model->id === 1) $data['admin'] = true;
-        $data['permissions'] = array_keys(array_filter(Arr::dot($data['permissions'] ?? []), fn($p) => $p));
+        $data['permissions'] = PermissionsField::normalize($data['permissions'] ?? []);
 
         return $data;
     }
@@ -177,13 +183,9 @@ class JasmineUser extends Authenticatable implements BreadableInterface
     public static function jasmineOnRetrievedForEdit(JasmineUser $u): array {
         if (!$u->exists) return $u->toArray();
 
-        // prep permissions
-        $u->permissions = Arr::undot(
-            array_combine((array)$u->permissions, array_map(fn() => true, (array)$u->permissions))
-            + array_map(fn() => false, Jasmine::getPermissions())
-        );
+        $data = $u->toArray();
 
-        return $u->toArray();
+        return [...$data, 'permissions' => PermissionsField::normalize($data['permissions'] ?? [])];
     }
 
     public static function jasmineOnSaved(JasmineUser $model, ?array $data = null): ?array {

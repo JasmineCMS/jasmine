@@ -100,7 +100,7 @@ class ApiController extends Controller
     public function listBreadables() {
         return array_filter(
             array_keys(Jasmine::getBreadables()),
-            fn($v) => AuthController::guard()->user()->jCan("models.$v.browse")
+            fn($v) => AuthController::guard()->user()->jCanIn("models.$v.browse")
         );
     }
 
@@ -131,7 +131,7 @@ class ApiController extends Controller
     public function listPages() {
         return array_filter(
             array_keys(Jasmine::getPages()),
-            fn($v) => AuthController::guard()->user()->jCan("pages.$v.read")
+            fn($v) => AuthController::guard()->user()->jCanIn("pages.$v.read")
         );
     }
 

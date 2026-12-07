@@ -21,8 +21,12 @@ class PageController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('read')), 403);
-        if ($user->jCan($breadable->permission('add'))) $create = [['name' => $name], ['content' => []]];
+        $request->validate(['_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())]]);
+
+        // a page is a single record, made the first time someone who may add it opens it
+        $locale = $breadable->resolveLocale($user, 'read', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'read', $locale), 403);
+        if ($breadable->allows($user, 'add', $locale)) $create = [['name' => $name], ['content' => []]];
         else $create = null;
 
         $breadable->find($name, $create);
@@ -44,7 +48,8 @@ class PageController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('edit')), 403);
+        // BreadController::save checks the edit permission in the content locale saved
+        abort_unless($breadable->allows($user, 'edit'), 403);
 
         $route = $request->route();
         $route->setParameter('breadable', $breadable);
@@ -65,15 +70,15 @@ class PageController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('edit')), 403);
-
         $request->validate([
             '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
         ]);
 
+        $locale = $breadable->resolveLocale($user, 'edit', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'edit', $locale), 403);
+
         $orgLocale = app()->getLocale();
-        $locale = request('_locale', Jasmine::getLocales()[0] ?? app()->getLocale());
-        app()->setLocale($locale);
+        app()->setLocale($locale ?? $orgLocale);
         /** @var class-string<JasminePage> $pageClass */
         $pageClass = $breadable->class;
         $pageClass::jLoad()?->update(['content' => $page::fake(true)]);

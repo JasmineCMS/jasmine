@@ -60,7 +60,7 @@ class AppController extends Controller
 
         $pageItems = [];
         foreach (Jasmine::getPages() as $slug => $pageClass) {
-            if (!$user->jCan("pages.$slug.read")) continue;
+            if (!$user->jCanIn("pages.$slug.read")) continue;
             $name = $pageClass::getPageName();
             if (!Str::contains(Str::lower("$name $slug"), Str::lower($raw))) continue;
 
@@ -77,7 +77,7 @@ class AppController extends Controller
         foreach (Jasmine::getBreadables() as $key => $class) {
             /** @var class-string<BreadableInterface> $class */
             $context = new BreadableContext($key, $class);
-            if (!$user->jCan($context->permission('read'))) continue;
+            if (!$context->allows($user, 'read')) continue;
 
             $columns = $this->searchableColumns($class);
             if (!$columns) continue;

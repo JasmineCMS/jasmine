@@ -61,7 +61,7 @@ beforeEach(function () {
     $this->author = EditPropsAuthor::query()->create(['name' => 'Alice']);
     $this->onceKeys = [
         'breadable.edit.edit-props-authors.',
-        'breadable.locales.edit-props-authors',
+        'breadable.locales.edit-props-authors.read',
         'breadable.can.edit-props-authors',
     ];
 });

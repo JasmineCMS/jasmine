@@ -248,5 +248,31 @@
     "newer": "Newer",
     "older": "Older",
     "page_of": "Page {page} of {pages}"
+  },
+  "PermissionsField": {
+    "search": "Search",
+    "granted": "{n} granted",
+    "locale_hint": "A tick for every locale; open a row to grant locales one by one",
+    "all": "All",
+    "per_locale": "Locales",
+    "more": "More",
+    "all_locales": "Granted in every locale",
+    "granted_by": "Granted by {p}",
+    "no_results": "Nothing matches",
+    "other": "Other grants",
+    "remove": "Remove",
+    "groups": {
+      "models": "Models",
+      "pages": "Pages",
+      "_other": "Other"
+    },
+    "actions": {
+      "browse": "Browse",
+      "read": "Read",
+      "edit": "Edit",
+      "add": "Add",
+      "delete": "Delete",
+      "export": "Export"
+    }
   }
 }

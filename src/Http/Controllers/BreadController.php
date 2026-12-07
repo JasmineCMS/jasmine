@@ -292,12 +292,6 @@ class BreadController extends Controller
             ));
     }
 
-    private static function browseLocale(Model $model, ?string $requested): ?string {
-        if (!method_exists($model, 'getLocale')) return null;
-
-        return $requested ?? Jasmine::getLocales()[0] ?? app()->getLocale();
-    }
-
     /** @return non-empty-list<positive-int> the breadable's page sizes, the first being the default */
     private static function browsePerPageOptions(BreadableContext $breadable): array {
         $options = method_exists($breadable->class, 'browsePerPageOptions')
@@ -310,6 +304,11 @@ class BreadController extends Controller
         return $options ?: [10, 25, 50, 100];
     }
 
+    /** The once-prop key of what a user may do with a breadable: per content locale, as that is what it varies by. */
+    private static function canKey(BreadableContext $breadable, ?string $locale): string {
+        return 'breadable.can.' . $breadable->key . ($locale ? ".$locale" : '');
+    }
+
     /** @return array<string, Card> */
     private static function browseWidgets(BreadableContext $breadable): array {
         return method_exists($breadable->class, 'browseWidgets') ? $breadable->class::browseWidgets() : [];
@@ -319,7 +318,7 @@ class BreadController extends Controller
      * @param Column[] $columns
      * @param array<string, mixed> $params the browse page's query params (filters, q, _locale)
      */
-    private static function browseContext(BreadableContext $breadable, Model $model, array $columns, array $params): BrowseContext {
+    private static function browseContext(BreadableContext $breadable, JasmineUser $user, array $columns, array $params): BrowseContext {
         $filters = is_array($params['filters'] ?? null) ? $params['filters'] : [];
         $search = is_string($params['q'] ?? null) && $params['q'] !== '' ? $params['q'] : null;
 
@@ -328,7 +327,7 @@ class BreadController extends Controller
             query: self::applyBrowseConstraints($breadable->newQuery(), $columns, $filters, $search),
             filters: $filters,
             search: $search,
-            locale: self::browseLocale($model, $params['_locale'] ?? null),
+            locale: $breadable->resolveLocale($user, 'browse', $params['_locale'] ?? null),
         );
     }
 
@@ -338,9 +337,6 @@ class BreadController extends Controller
 
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
-
-        // Check permission
-        abort_unless($user->jCan($breadable->permission('browse')), 403);
 
         $model = $breadable->newInstance();
 
@@ -360,13 +356,18 @@ class BreadController extends Controller
             'perPage' => ['nullable', 'integer', 'min:1', 'max:' . max($perPageOptions)],
         ]);
 
+        // Check permission, in the content locale browsed
+        $locale = $breadable->resolveLocale($user, 'browse', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'browse', $locale), 403);
+
+        // the locale browsed by default is the user's, not the first there is: the row links must say which
+        if ($locale) $request->merge(['_locale' => $locale]);
+
         $query = self::browseQuery($breadable, $model, $columns, $request, $reordering);
 
         // a size the breadable does not offer (an old link, say) falls back to its default
         $perPage = in_array($request->integer('perPage'), $perPageOptions, true)
             ? $request->integer('perPage') : $perPageOptions[0];
-
-        $locale = self::browseLocale($model, $request->input('_locale'));
 
         $widgets = array_filter(self::browseWidgets($breadable), fn(Card $w) => $w->visibleTo($user));
 
@@ -421,18 +422,19 @@ class BreadController extends Controller
                     return $c->toArray();
                 }, $columns),
             ])->as('breadable.index.' . $breadable->key),
-            'locales'   => Inertia::once(fn() => $locale ? Jasmine::getLocales() : [])->as('breadable.locales.' . $breadable->key),
+            'locales'   => Inertia::once(fn() => $breadable->allowedLocales($user, 'browse'))
+                ->as('breadable.locales.' . $breadable->key . '.browse'),
             'locale'    => $locale,
-            'can'       => Inertia::once(function () use ($user, $breadable) {
+            'can'       => Inertia::once(function () use ($user, $breadable, $locale) {
                 $res = ['b'];
-                if ($user->jCan($breadable->permission('read'))) $res[] = 'r';
-                if ($user->jCan($breadable->permission('edit'))) $res[] = 'e';
-                if ($user->jCan($breadable->permission('add'))) $res[] = 'a';
-                if ($user->jCan($breadable->permission('delete'))) $res[] = 'd';
-                if ($user->jCan($breadable->permission('export'))) $res[] = 'x';
+                if ($breadable->allows($user, 'read', $locale)) $res[] = 'r';
+                if ($breadable->allows($user, 'edit', $locale)) $res[] = 'e';
+                if ($breadable->allows($user, 'add', $locale)) $res[] = 'a';
+                if ($breadable->allows($user, 'delete', $locale)) $res[] = 'd';
+                if ($breadable->allows($user, 'export', $locale)) $res[] = 'x';
 
                 return $res;
-            })->as('breadable.can.' . $breadable->key),
+            })->as(self::canKey($breadable, $locale)),
             ...($widgets ? ['widgets' => Inertia::defer(fn() => Card::serializeAll($widgets, $request,
                 fn(string $id, string $action) => route('jasmine.bread.widget.action', [
                     'breadable' => $breadable->key,
@@ -441,7 +443,7 @@ class BreadController extends Controller
                     // the action sees what the page shows
                     ...$request->only(['filters', 'q', '_locale']),
                 ]),
-                self::browseContext($breadable, $model, $columns, $request->only(['filters', 'q', '_locale'])),
+                self::browseContext($breadable, $user, $columns, $request->only(['filters', 'q', '_locale'])),
             ))] : []),
             'paginator' => $query
                 ->when($reordering && $groupBy && $group !== null, fn(Builder $q) => $q->where($groupBy, $group))
@@ -451,7 +453,7 @@ class BreadController extends Controller
                     $res = self::browseRow($m, $columns, $locale);
 
                     $actions = array_filter($m->browseActions(),
-                        fn(?Action $i) => $i && (!$i->permission || $user->jCan($i->permission)));
+                        fn(?Action $i) => $i && (!$i->permission || $user->jCanIn($i->permission, $locale)));
 
                     $res['jasmine']['actions'] = array_map(fn(string $k, Action $i) => [
                         ...$i->toArray(),
@@ -459,6 +461,7 @@ class BreadController extends Controller
                             'breadable'   => $m::getBreadableKey(),
                             'breadableId' => $m->getKey(),
                             'action'      => $k,
+                            ...($locale ? ['_locale' => $locale] : []),
                         ]) : $i->url,
                     ], array_keys($actions), $actions);
 
@@ -478,18 +481,18 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('browse'))
-            && $user->jCan($breadable->permission('export')), 403);
-
         $request->validate([
             ...self::browseRules(),
             'sortBy' => ['nullable', 'string'],
             'sort'   => ['nullable', 'string', 'in:asc,desc'],
         ]);
 
+        $locale = $breadable->resolveLocale($user, 'export', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'browse', $locale)
+            && $breadable->allows($user, 'export', $locale), 403);
+
         $model = $breadable->newInstance();
         $columns = self::browseColumns($breadable, $model);
-        $locale = self::browseLocale($model, $request->input('_locale'));
         $query = self::browseQuery($breadable, $model, $columns, $request);
 
         // the rows are read in chunks, which only line up when the order has no ties
@@ -663,32 +666,31 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        // Check permission
-        if ($breadableId) {
-            abort_unless($user->jCan($breadable->permission('read')), 403);
-            $model = $breadable->find($breadableId);
-        } else {
-            abort_unless($user->jCan($breadable->permission('add')), 403);
-            $model = $breadable->newInstance();
-            if ($v = session('bread_data')) $model->fill($v);
-        }
-
         $request->validate([
             '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
             'rev'     => ['nullable', 'date_format:Y-m-d-H-i-s'],
         ]);
 
-        if (method_exists($model, 'setLocale')) {
-            $locale = request('_locale', Jasmine::getLocales()[0] ?? app()->getLocale());
-            /** @type Translatable $model */
-            $model->setLocale($locale);
-        } else $locale = null;
+        // Check permission, in the content locale opened
+        $gate = $breadableId ? 'read' : 'add';
+        $locale = $breadable->resolveLocale($user, $gate, $request->input('_locale'));
+        abort_unless($breadable->allows($user, $gate, $locale), 403);
+
+        if ($breadableId) $model = $breadable->find($breadableId);
+        else {
+            $model = $breadable->newInstance();
+            if ($v = session('bread_data')) $model->fill($v);
+        }
+
+        if ($locale && method_exists($model, 'setLocale')) $model->setLocale($locale);
 
         $revisionableId = $model instanceof JasminePage ? $model->id : $model->getKey();
 
         if ($rev = request('rev')) {
             $revision = JasmineRevision::whereRevisionableType($model::class)->whereRevisionableId($revisionableId)
                 ->where('created_at', Carbon::createFromFormat('Y-m-d-H-i-s', $rev))
+                ->when($locale, fn(Builder $q) => $q->where(fn(Builder $q) => $q->whereNull('locale')
+                    ->orWhereIn('locale', $breadable->allowedLocales($user, 'read'))))
                 ->firstOrFail();
 
             $data = self::fireEvent('retrievedForEdit', $model, $revision->contents?->toArray() ?? []);
@@ -716,24 +718,26 @@ class BreadController extends Controller
                 'fields'   => $manifest->getFields(),
             ],
 
-            'locales'   => Inertia::once(fn() => $locale ? Jasmine::getLocales() : [])
-                ->as('breadable.locales.' . $breadable->key),
+            'locales'   => Inertia::once(fn() => $breadable->allowedLocales($user, $gate))
+                ->as('breadable.locales.' . $breadable->key . '.' . $gate),
             'locale'    => $locale,
-            'can'       => Inertia::once(function () use ($user, $breadable) {
+            'can'       => Inertia::once(function () use ($user, $breadable, $locale) {
                 $res = ['r'];
-                if ($user->jCan($breadable->permission('browse'))) $res[] = 'b';
-                if ($user->jCan($breadable->permission('edit'))) $res[] = 'e';
-                if ($user->jCan($breadable->permission('add'))) $res[] = 'a';
-                if ($user->jCan($breadable->permission('delete'))) $res[] = 'd';
+                if ($breadable->allows($user, 'browse', $locale)) $res[] = 'b';
+                if ($breadable->allows($user, 'edit', $locale)) $res[] = 'e';
+                if ($breadable->allows($user, 'add', $locale)) $res[] = 'a';
+                if ($breadable->allows($user, 'delete', $locale)) $res[] = 'd';
 
                 return $res;
-            })->as('breadable.can.' . $breadable->key),
+            })->as(self::canKey($breadable, $locale)),
             'id'        => $model->getKey(),
             'ent'       => (object)$data,
             'title'     => $model->exists ? $model->getTitle() : null,
             'publicUrl' => $model->exists ? $model->getPublicUrl() : null,
             'loadedRev' => isset($revision) ? $revision->created_at : null,
             'revisions' => JasmineRevision::whereRevisionableType($model::class)->whereRevisionableId($revisionableId)
+                ->when($locale, fn(Builder $q) => $q->where(fn(Builder $q) => $q->whereNull('locale')
+                    ->orWhereIn('locale', $breadable->allowedLocales($user, 'read'))))
                 ->latest()->with('user:id,name,email')
                 ->get(['id', 'jasmine_user_id', 'locale', 'created_at'])
                 ->map(fn(JasmineRevision $r) => [
@@ -756,14 +760,14 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        // Check permission
-        if ($breadableId) {
-            abort_unless($user->jCan($breadable->permission('edit')), 403);
-            $model = $breadable->find($breadableId);
-        } else {
-            abort_unless($user->jCan($breadable->permission('add')), 403);
-            $model = $breadable->newInstance();
-        }
+        $request->validate(['_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())]]);
+
+        // Check permission, in the content locale saved
+        $gate = $breadableId ? 'edit' : 'add';
+        $locale = $breadable->resolveLocale($user, $gate, $request->input('_locale'));
+        abort_unless($breadable->allows($user, $gate, $locale), 403);
+
+        $model = $breadableId ? $breadable->find($breadableId) : $breadable->newInstance();
 
         $manifest = $breadable->class::fieldsManifest($model);
         if (is_array($manifest)) $manifest = new FieldsManifest($manifest);
@@ -786,11 +790,7 @@ class BreadController extends Controller
             $revisionableId = $breadableId;
         }
 
-        if (method_exists($model, 'setLocale')) {
-            $locale = request('_locale', Jasmine::getLocales()[0] ?? app()->getLocale());
-            /** @type Translatable $model */
-            $model->setLocale($locale);
-        } else $locale = null;
+        if ($locale && method_exists($model, 'setLocale')) $model->setLocale($locale);
 
         $old = $model->exists ? $model->toArray() : null;
         $data = self::fireEvent('saving', $model, $data);
@@ -855,20 +855,20 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('add')), 403);
+        $request->validate([
+            '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
+        ]);
+
+        $locale = $breadable->resolveLocale($user, 'add', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'add', $locale), 403);
 
         if (!method_exists($breadable->class, 'factory')) return redirect()->back()->with('swal', [
             'title' => 'Missing factory',
             'This bread does not have a factory.',
         ]);
 
-        $request->validate([
-            '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
-        ]);
-
         $orgLocale = app()->getLocale();
-        $locale = request('_locale', Jasmine::getLocales()[0] ?? app()->getLocale());
-        app()->setLocale($locale);
+        app()->setLocale($locale ?? $orgLocale);
         $breadable->class::factory($data['count'])->create();
         app()->setLocale($orgLocale);
 
@@ -892,12 +892,12 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('read')), 403);
-        $model = $breadable->find($breadableId);
-
         $request->validate([
             '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
         ]);
+
+        abort_unless($breadable->allows($user, 'read', $breadable->resolveLocale($user, 'read', $request->input('_locale'))), 403);
+        $model = $breadable->find($breadableId);
 
         return redirect()->route('jasmine.bread.create', [
             'breadable' => $breadable->key,
@@ -913,14 +913,19 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('read')), 403);
+        $request->validate([
+            '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
+        ]);
+
+        $locale = $breadable->resolveLocale($user, 'read', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'read', $locale), 403);
         $model = $breadable->find($breadableId);
 
         $action = $model->browseActions()[$request->route('action')] ?? null;
         if (!$action?->getHandler()) abort(404);
 
         // the index merely hides unauthorized actions — the endpoint must enforce
-        if ($action->permission) abort_unless($user->jCan($action->permission), 403);
+        if ($action->permission) abort_unless($user->jCanIn($action->permission, $locale), 403);
 
         $res = $action->getHandler()($request, $model);
 
@@ -936,7 +941,7 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        abort_unless($user->jCan($breadable->permission('browse')), 403);
+        abort_unless($breadable->allows($user, 'browse'), 403);
 
         $widget = self::browseWidgets($breadable)[$request->route('widget')] ?? abort(404);
         abort_unless($widget->visibleTo($user), 403);
@@ -946,10 +951,10 @@ class BreadController extends Controller
 
         // the browse state rides on the query string, apart from whatever payload the widget sends
         $params = Validator::make($request->query(), self::browseRules())->validate();
+        $context = self::browseContext($breadable, $user, self::browseColumns($breadable, $breadable->newInstance()), $params);
+        abort_unless($breadable->allows($user, 'browse', $context->locale), 403);
 
-        $model = $breadable->newInstance();
-
-        return ($action['handler'])($request, self::browseContext($breadable, $model, self::browseColumns($breadable, $model), $params));
+        return ($action['handler'])($request, $context);
     }
 
     public function delete(Request $request) {
@@ -961,8 +966,13 @@ class BreadController extends Controller
         /** @var JasmineUser $user */
         $user = AuthController::guard()->user();
 
-        // Check permission
-        abort_unless($user->jCan($breadable->permission('delete')), 403);
+        $request->validate([
+            '_locale' => ['sometimes', 'string', Rule::in(Jasmine::getLocales())],
+        ]);
+
+        // Check permission, in the content locale it is deleted from (its other locales go with it)
+        $locale = $breadable->resolveLocale($user, 'delete', $request->input('_locale'));
+        abort_unless($breadable->allows($user, 'delete', $locale), 403);
 
         self::fireEvent('deleting', $model);
 
@@ -975,7 +985,11 @@ class BreadController extends Controller
         /** @var BreadableContext $breadable */
         $breadable = $request->route('breadable');
 
-        abort_unless(AuthController::guard()->user()->jCan($breadable->permission('edit')), 403);
+        /** @var JasmineUser $user */
+        $user = AuthController::guard()->user();
+
+        // the order is not kept per locale: editing in any locale they may will do
+        abort_unless($breadable->allows($user, 'edit'), 403);
 
         $model = $breadable->newInstance();
         abort_unless($model instanceof Sortable, 400, 'Model is not sortable');

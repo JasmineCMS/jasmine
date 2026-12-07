@@ -428,5 +428,31 @@
     "newer": "חדשות יותר",
     "older": "ישנות יותר",
     "page_of": "עמוד {page} מתוך {pages}"
+  },
+  "PermissionsField": {
+    "search": "חיפוש",
+    "granted": "{n} הרשאות",
+    "locale_hint": "סימון חל על כל השפות; פתחו שורה כדי להעניק לפי שפה",
+    "all": "הכל",
+    "per_locale": "שפות",
+    "more": "עוד",
+    "all_locales": "ניתן בכל השפות",
+    "granted_by": "ניתן דרך {p}",
+    "no_results": "אין תוצאות",
+    "other": "הרשאות נוספות",
+    "remove": "הסרה",
+    "groups": {
+      "models": "מודלים",
+      "pages": "עמודים",
+      "_other": "אחר"
+    },
+    "actions": {
+      "browse": "צפייה ברשימה",
+      "read": "קריאה",
+      "edit": "עריכה",
+      "add": "הוספה",
+      "delete": "מחיקה",
+      "export": "ייצוא"
+    }
   }
 }
