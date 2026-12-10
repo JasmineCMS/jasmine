@@ -518,7 +518,7 @@ const icons = {
         </div>
       </nav>
 
-      <main class="relative flex-1 overflow-y-auto p-4 lg:p-6 print:overflow-visible print:p-0">
+      <main scroll-region class="relative flex-1 overflow-y-auto p-4 lg:p-6 print:overflow-visible print:p-0">
         <slot>
           <div class="max-w-5xl">
             <h1 class="text-2xl font-semibold tracking-tight">{{ $t('layout.welcome_back') }}</h1>
