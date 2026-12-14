@@ -7,11 +7,13 @@ use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Image\ImageServiceProvider;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Intervention\Image\ImageManager;
 use Jasmine\Jasmine\Bread\BreadableContext;
 use Jasmine\Jasmine\Console\Commands\CreateUser;
 use Jasmine\Jasmine\Console\Commands\LinkPublicAssets;
@@ -63,6 +65,8 @@ class JasmineServiceProvider extends ServiceProvider
         }
 
         $this->loadViewsFrom(realpath(__DIR__ . '/../resources/views'), 'jasmine');
+
+        $this->keepInterventionImageBinding();
 
         $this->loadMigrationsFrom(realpath(__DIR__ . '/../database/migrations'));
 
@@ -148,6 +152,29 @@ class JasmineServiceProvider extends ServiceProvider
         if (Relation::getMorphAlias(JasmineUser::class) !== JasmineUser::class) return;
 
         Relation::morphMap(['jasmine_user' => JasmineUser::class]);
+    }
+
+    /**
+     * Laravel 13's deferred ImageServiceProvider binds "image" as well, and takes it over from
+     * Intervention's the first time it is resolved. Its gd and imagick drivers need intervention/image v4,
+     * but the file manager pins intervention/image-laravel ^1, so v3, and makes its thumbnails and previews
+     * through Intervention's Image facade, on that binding. While v3 is installed Laravel's image api cannot
+     * work anyway, so the binding is left to Intervention, unless the app chose an images.default driver
+     * of its own, one that may not need Intervention.
+     *
+     * @internal public for the tests
+     */
+    public function keepInterventionImageBinding(): void {
+        if (!class_exists(\Intervention\Image\Laravel\ServiceProvider::class)) return;
+        if (method_exists(ImageManager::class, 'usingDriver')) return;
+        if (!in_array(config('images.default', 'gd'), ['gd', 'imagick'], true)) return;
+        if (!array_key_exists('image', $this->app->getBindings())) return;
+
+        $deferred = $this->app->getDeferredServices();
+        if (($deferred['image'] ?? null) !== ImageServiceProvider::class) return;
+
+        unset($deferred['image']);
+        $this->app->setDeferredServices($deferred);
     }
 
     private function overwriteFileManagerConfig(): void {
