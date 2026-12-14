@@ -17,7 +17,8 @@ class FileManagerController extends Controller
         $settings = [
             'headers'         => ['X-Requested-With' => 'XMLHttpRequest'],
             'withCredentials' => true,
-            'baseUrl'         => route('jasmine.file-manager.show'),
+            // the file manager appends "preview", "thumbnails", "download" and "stream-file" to it as is
+            'baseUrl'         => route('jasmine.file-manager.show') . '/',
         ];
 
         $builtInLocales = ['ar', 'ar', 'cs', 'cs', 'de', 'de', 'en', 'en', 'es',
