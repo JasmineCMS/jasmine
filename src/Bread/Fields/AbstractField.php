@@ -265,4 +265,41 @@ abstract class AbstractField implements Arrayable, GridItem, JsonSerializable
 
         return $formatter ? $formatter($value, $model) : $value;
     }
+
+    /**
+     * The JSON Schema of the value this field holds in the edit form, the shape the validation rules
+     * and the saving hook expect. Agents (the MCP server) read it to know what to send.
+     *
+     * @return array<string, mixed>
+     */
+    public function toJsonSchema(): array {
+        $schema = $this->valueJsonSchema();
+
+        if ($this->isRepeating()) {
+            $schema = ['type' => 'array', 'items' => $schema];
+            if (is_int($this->repeats) && $this->repeats > 1) $schema['maxItems'] = $this->repeats;
+        }
+
+        $description = implode(' ', array_filter([
+            $this->getLabel() !== $this->getName() ? $this->getLabel() : null,
+            $this->getDescription() !== null ? strip_tags($this->getDescription()) : null,
+            $schema['description'] ?? null,
+        ]));
+        if ($description !== '') $schema['description'] = $description;
+        else unset($schema['description']);
+
+        $rules = array_values(array_filter($this->getValidation(), fn($i) => is_string($i)));
+        if ($rules !== []) $schema['x-validation'] = $rules;
+
+        return $schema;
+    }
+
+    /**
+     * The JSON Schema of one value, before repeating wraps it in an array. Any value by default.
+     *
+     * @return array<string, mixed>
+     */
+    protected function valueJsonSchema(): array {
+        return [];
+    }
 }

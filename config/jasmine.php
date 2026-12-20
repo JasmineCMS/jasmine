@@ -136,5 +136,9 @@ return [
     'routes' => [
         'web' => ['register' => true, 'prefix' => 'jasmine', 'middleware' => ['web']],
         'api' => ['register' => true, 'prefix' => 'jasmine/api', 'middleware' => ['api']],
+
+        // An MCP server, for agents to do what people do in the admin, with an API token (and its user's
+        // permissions). Its tools run the API routes, so it needs them registered.
+        'mcp' => ['register' => env('JASMINE_MCP', false), 'path' => 'jasmine/mcp', 'middleware' => ['api']],
     ],
 ];

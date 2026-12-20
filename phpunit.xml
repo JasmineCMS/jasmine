@@ -33,5 +33,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="JASMINE_MFA_REQUIRED" value="false"/>
+        <env name="JASMINE_MCP" value="true"/>
     </php>
 </phpunit>

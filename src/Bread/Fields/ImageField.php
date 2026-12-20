@@ -55,4 +55,17 @@ class ImageField extends FileField
 
         return $array;
     }
+
+    protected function valueJsonSchema(): array {
+        return [
+            'type'        => ['object', 'null'],
+            'properties'  => [
+                'src' => ['type' => ['string', 'null'], 'description' => "The image's path on the \"{$this->getDisk()}\" disk."],
+                'alt' => ['type' => ['string', 'null']],
+                'w'   => ['type' => ['integer', 'null']],
+                'h'   => ['type' => ['integer', 'null']],
+            ],
+            'description' => 'An image.',
+        ];
+    }
 }

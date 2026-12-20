@@ -20,11 +20,14 @@ use Jasmine\Jasmine\Console\Commands\LinkPublicAssets;
 use Jasmine\Jasmine\Console\Commands\ModelMake;
 use Jasmine\Jasmine\Console\Commands\PageMake;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
+use Jasmine\Jasmine\Http\Middleware\ApiMiddleware;
 use Jasmine\Jasmine\Http\Middleware\Authenticate;
 use Jasmine\Jasmine\Http\Middleware\AuthenticateSession;
 use Jasmine\Jasmine\Http\Middleware\FileManagerMiddleware;
 use Jasmine\Jasmine\Http\Middleware\MfaConfirmed;
+use Jasmine\Jasmine\Mcp\JasmineServer;
 use Jasmine\Jasmine\Models\JasmineUser;
+use Laravel\Mcp\Facades\Mcp;
 
 class JasmineServiceProvider extends ServiceProvider
 {
@@ -114,6 +117,11 @@ class JasmineServiceProvider extends ServiceProvider
 
                 Scramble::registerUiRoute($path . '/docs', 'jasmine');
                 Scramble::registerJsonSpecificationRoute($path . '/api.json', 'jasmine');
+
+                // MCP: its tools run the API routes above, so it is only there with them
+                if (config('jasmine.routes.mcp.register')) Route::middleware(config('jasmine.routes.mcp.middleware'))
+                    ->group(fn() => Mcp::web(trim(config('jasmine.routes.mcp.path'), '/'), JasmineServer::class)
+                        ->middleware(ApiMiddleware::class)->name('jasmine.mcp'));
             }
         });
 

@@ -24,4 +24,10 @@ class CodeField extends AbstractField
     public function setOptions(array $options): static {
         return parent::setOptions($options);
     }
+
+    protected function valueJsonSchema(): array {
+        $language = $this->options['language'] ?? $this->options['mode'] ?? null;
+
+        return ['type' => 'string', ...(is_string($language) ? ['description' => "Code ($language)."] : [])];
+    }
 }

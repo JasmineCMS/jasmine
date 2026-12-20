@@ -22,4 +22,8 @@ class ColorField extends AbstractField
             ...parent::buildOptions(),
         ];
     }
+
+    protected function valueJsonSchema(): array {
+        return ['type' => 'string', 'pattern' => '^#[0-9a-fA-F]{6}$'];
+    }
 }

@@ -20,4 +20,8 @@ class TextareaField extends AbstractField
     public function setOptions(array $options): static {
         return parent::setOptions($options);
     }
+
+    protected function valueJsonSchema(): array {
+        return ['type' => 'string'];
+    }
 }

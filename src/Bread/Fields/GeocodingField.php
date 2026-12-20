@@ -44,4 +44,15 @@ class GeocodingField extends AbstractField
 
         return $array;
     }
+
+    protected function valueJsonSchema(): array {
+        return [
+            'type'       => ['object', 'null'],
+            'properties' => [
+                'lat'     => ['type' => ['string', 'number']],
+                'lng'     => ['type' => ['string', 'number']],
+                'address' => ['type' => ['string', 'null']],
+            ],
+        ];
+    }
 }

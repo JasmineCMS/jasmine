@@ -59,4 +59,11 @@ class GroupedField extends AbstractField
             'fields' => array_map(fn(AbstractField $field) => $field->toArray(), $this->fields),
         ];
     }
+
+    protected function valueJsonSchema(): array {
+        $properties = [];
+        foreach ($this->fields as $field) $properties[$field->getName()] = $field->toJsonSchema();
+
+        return ['type' => 'object', 'properties' => (object)$properties];
+    }
 }

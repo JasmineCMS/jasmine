@@ -50,4 +50,10 @@ class DateField extends AbstractField
 
         return $date->format($this->buildOptions()['type'] === 'datetime-local' ? 'Y-m-d\TH:i' : 'Y-m-d');
     }
+
+    protected function valueJsonSchema(): array {
+        return $this->buildOptions()['type'] === 'datetime-local'
+            ? ['type' => 'string', 'description' => 'Local date and time, YYYY-MM-DDTHH:MM.']
+            : ['type' => 'string', 'format' => 'date'];
+    }
 }

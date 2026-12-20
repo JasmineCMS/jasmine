@@ -45,6 +45,12 @@ Route::name('jasmine.api.')
             // TODO: export (csv)
         });
 
+        Route::prefix('/notifications')->name('notifications.')->group(function () {
+            Route::get('/', 'notifications')->name('index');
+            Route::post('/read-all', 'readAllNotifications')->name('read-all');
+            Route::post('/{notification}/read', 'readNotification')->name('read');
+        });
+
         Route::get('/pages', 'listPages')->name('page.list');
 
         Route::name('page.')->prefix('/page/{jasminePage}')->group(function () {

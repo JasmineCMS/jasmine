@@ -10,4 +10,8 @@ class JsonField extends AbstractField
     public function setOptions(array $options): static {
         return parent::setOptions($options);
     }
+
+    protected function valueJsonSchema(): array {
+        return ['description' => 'Any JSON value.'];
+    }
 }

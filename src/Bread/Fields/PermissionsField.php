@@ -104,4 +104,20 @@ class PermissionsField extends AbstractField
 
         return array_values(array_unique(array_filter($value, fn($p) => is_string($p) && $p !== '')));
     }
+
+    protected function valueJsonSchema(): array {
+        $grants = [];
+        foreach (Jasmine::getPermissions() as $permission) {
+            $grants[] = $permission;
+            if (Jasmine::isLocalizedPermission($permission)) foreach (BreadableContext::contentLocales() as $locale)
+                $grants[] = "$permission:$locale";
+        }
+
+        return [
+            'type'        => 'array',
+            'items'       => ['enum' => $grants],
+            'uniqueItems' => true,
+            'description' => 'The permissions granted. A grant ending in ":<locale>" applies to that content locale only.',
+        ];
+    }
 }

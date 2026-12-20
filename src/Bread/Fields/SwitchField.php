@@ -11,4 +11,8 @@ class SwitchField extends AbstractField
 
         return $array;
     }
+
+    protected function valueJsonSchema(): array {
+        return ['type' => 'boolean'];
+    }
 }

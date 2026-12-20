@@ -4,15 +4,17 @@ namespace Jasmine\Jasmine\Http\Controllers;
 
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Response;
 use Jasmine\Jasmine\Facades\Jasmine;
 use Jasmine\Jasmine\Http\Middleware\HandleInertiaRequests;
+use Throwable;
 
 class ApiController extends Controller
 {
-    private static function inertiaDelegate(string $class, string $method) {
-        $res = app()->call([app($class), $method]);
+    private static function inertiaDelegate(string $class, string $method, array $params = []) {
+        $res = app()->call([app($class), $method], $params);
 
         if ($res instanceof Response) {
             $rendered = $res->toResponse(\request());
@@ -112,8 +114,19 @@ class ApiController extends Controller
         return self::inertiaDelegate(BreadController::class, 'edit');
     }
 
+    /** Saves, and says which record was saved: the id a new one was given is otherwise lost with the redirect. */
     public function breadSave() {
-        return self::inertiaDelegate(BreadController::class, 'save');
+        $res = app()->call([app(BreadController::class), 'save']);
+        if (!$res instanceof RedirectResponse) return $res;
+
+        // the save redirects to the record's edit route, whose parameters hold its id
+        try {
+            $id = app('router')->getRoutes()->match(Request::create($res->getTargetUrl()))->parameter('breadableId');
+        } catch (Throwable) {
+            $id = null;
+        }
+
+        return response()->json(array_filter(['ok' => true, 'swal' => session()->pull('swal'), 'id' => $id]));
     }
 
     public function breadFake() {
@@ -126,6 +139,18 @@ class ApiController extends Controller
 
     public function breadDelete() {
         return self::inertiaDelegate(BreadController::class, 'delete');
+    }
+
+    public function notifications() {
+        return self::inertiaDelegate(AppController::class, 'notifications');
+    }
+
+    public function readNotification(string $notification) {
+        return self::inertiaDelegate(AppController::class, 'readNotification', compact('notification'));
+    }
+
+    public function readAllNotifications() {
+        return self::inertiaDelegate(AppController::class, 'readAllNotifications');
     }
 
     public function listPages() {

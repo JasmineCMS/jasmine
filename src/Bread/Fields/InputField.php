@@ -26,4 +26,17 @@ class InputField extends AbstractField
     public function setOptions(array $options): static {
         return parent::setOptions($options);
     }
+
+    protected function valueJsonSchema(): array {
+        return match ($this->options['type'] ?? 'text') {
+            'number', 'range' => ['type' => 'number'],
+            'email'           => ['type' => 'string', 'format' => 'email'],
+            'url'             => ['type' => 'string', 'format' => 'uri'],
+            'date'            => ['type' => 'string', 'format' => 'date'],
+            'datetime-local'  => ['type' => 'string', 'description' => 'Local date and time, YYYY-MM-DDTHH:MM.'],
+            'time'            => ['type' => 'string', 'description' => 'Time, HH:MM.'],
+            'color'           => ['type' => 'string', 'pattern' => '^#[0-9a-fA-F]{6}$'],
+            default           => ['type' => 'string'],
+        };
+    }
 }

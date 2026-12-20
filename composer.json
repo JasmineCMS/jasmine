@@ -20,7 +20,8 @@
     "alexusmai/laravel-file-manager": "^3.3",
     "web-auth/webauthn-lib": "^5.3",
     "dedoc/scramble": "^0.13.30",
-    "symfony/filesystem": "*"
+    "symfony/filesystem": "*",
+    "laravel/mcp": "^1.4"
   },
   "require-dev": {
     "larastan/larastan": "^3.9",

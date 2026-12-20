@@ -54,4 +54,19 @@ class MultiSelectField extends AbstractField
 
         return $array;
     }
+
+    protected function valueJsonSchema(): array {
+        $raw = $this->options['options'] ?? [];
+        $options = !empty($this->options['groups'])
+            ? array_merge(...array_map(fn($g) => $g['options'] ?? [], $raw ?: [[]]))
+            : $raw;
+
+        $values = array_map(fn($o) => $o['value'] ?? null, $options);
+        $labels = implode(', ', array_map(fn($o) => json_encode($o['value'] ?? null) . ' = ' . ($o['label'] ?? ''), $options));
+        $one = ['enum' => $values, ...($labels !== '' ? ['description' => "Options: $labels."] : [])];
+
+        return in_array($this->options['mode'] ?? 'single', ['single', null], true)
+            ? $one
+            : ['type' => 'array', 'items' => $one];
+    }
 }

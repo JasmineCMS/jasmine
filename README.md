@@ -80,6 +80,40 @@ When api routes are registered, Jasmine generates an OpenAPI specification for a
 
 The docs are only visible to authenticated Jasmine users.
 
+### MCP server (agents)
+
+Jasmine can serve an [MCP](https://modelcontextprotocol.io/) server, so agents can do what people do in
+the admin: browse, read, create, update, delete and reorder records, edit pages, restore revisions,
+edit users and their permissions, read the dashboard and handle notifications. It is off by default:
+
+```php
+'routes' => [
+    // ...
+    'mcp' => [
+        'register'   => env('JASMINE_MCP', false),
+        'path'       => 'jasmine/mcp',
+        'middleware' => ['api'],
+    ],
+],
+```
+
+Connect an MCP client to `https://your-site/jasmine/mcp` (streamable HTTP) with a Jasmine API token as
+the bearer token. The agent acts as that token's user, with that user's permissions: to limit what an
+agent may do, give it a token of a user with only the permissions it needs.
+
+Every tool runs the API routes, so the MCP server needs them registered (`routes.api.register`), and
+validation, saving hooks, revisions and permission checks apply to agents exactly as they do in the UI.
+Agents learn each breadable's and page's form from its fields: every field describes its value with
+`toJsonSchema()`. A custom field can override `valueJsonSchema()` to describe its own:
+
+```php
+protected function valueJsonSchema(): array {
+    return ['type' => 'object', 'properties' => ['from' => ['type' => 'string'], 'to' => ['type' => 'string']]];
+}
+```
+
+The `fake_records` and `fake_page` tools exist only outside production.
+
 ## Registering assets
 
 You can register Jasmine assets in your `AppServiceProvider`.

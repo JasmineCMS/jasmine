@@ -24,4 +24,8 @@ class FileField extends AbstractField
             'disk' => $this->getDisk(),
         ];
     }
+
+    protected function valueJsonSchema(): array {
+        return ['type' => ['string', 'null'], 'description' => "A file's path on the \"{$this->getDisk()}\" disk."];
+    }
 }

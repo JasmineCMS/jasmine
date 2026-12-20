@@ -1,0 +1,268 @@
+<?php
+
+use App\Models\Article;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Jasmine\Jasmine\Bread\BreadableInterface;
+use Jasmine\Jasmine\Bread\Fields\InputField;
+use Jasmine\Jasmine\Bread\Fields\TextareaField;
+use Jasmine\Jasmine\Bread\Manifest\FieldsManifest;
+use Jasmine\Jasmine\Bread\Manifest\Section;
+use Jasmine\Jasmine\Facades\Jasmine;
+use Jasmine\Jasmine\Models\JasmineUser;
+
+class McpArticle extends Article
+{
+    protected $table = 'articles';
+
+    public static function fieldsManifest(Model&BreadableInterface $ent): FieldsManifest {
+        return new FieldsManifest([new Section(12, 'main', [
+            InputField::for('title')->setValidation(['required', 'string', 'max:20']),
+            TextareaField::for('content'),
+        ])]);
+    }
+
+    public static function browseableColumns(): array {
+        return ['title'];
+    }
+
+    public static function browseableTimestamps(): array {
+        return [];
+    }
+}
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Jasmine::registerLocales(['en', 'he']);
+    Jasmine::registerBreadable(McpArticle::class, false);
+
+    // the first user is the superuser; the ones under test come after
+    JasmineUser::factory()->create();
+
+    $this->article = new McpArticle()
+        ->setTranslations('title', ['en' => 'Hello', 'he' => 'שלום'])
+        ->setTranslations('content', ['en' => 'Body', 'he' => 'גוף']);
+    $this->article->save();
+});
+
+function mcpToken(array $permissions): string {
+    $plain = 'jsm_' . Str::random(33);
+
+    JasmineUser::factory()->create(['permissions' => $permissions])->apiTokens()->create([
+        'name'  => 'agent',
+        'hash'  => hash('sha256', $plain),
+        'token' => Str::substr($plain, 0, 8),
+    ]);
+
+    return $plain;
+}
+
+function mcpPost(?string $token, string $method, array $params = []): TestResponse {
+    $req = $token ? test()->withToken($token) : test();
+
+    return $req->postJson('/jasmine/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object)$params]);
+}
+
+/**
+ * @return array{0: bool, 1: mixed} whether the tool failed, and what it said (decoded when JSON)
+ */
+function mcpTool(string $token, string $tool, array $args = []): array {
+    $result = mcpPost($token, 'tools/call', ['name' => $tool, 'arguments' => (object)$args])->assertOk()->json('result');
+    $text = $result['content'][0]['text'] ?? '';
+
+    return [(bool)($result['isError'] ?? false), json_decode($text, true) ?? $text];
+}
+
+it('turns away a request without a valid token', function () {
+    mcpPost(null, 'tools/list')->assertUnauthorized();
+    mcpPost('jsm_nope', 'tools/list')->assertUnauthorized();
+});
+
+it('lists its tools', function () {
+    $names = collect(mcpPost(mcpToken([]), 'tools/list')->assertOk()->json('result.tools'))->pluck('name');
+
+    expect($names)->toContain('overview', 'describe_breadable', 'browse', 'read', 'create', 'update', 'delete',
+        'restore_revision', 'read_page', 'update_page', 'dashboard', 'list_notifications', 'fake_records');
+});
+
+it('shows in the overview only what the user may open', function () {
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.browse:he']), 'overview');
+
+    expect($failed)->toBeFalse()
+        ->and($res['locales'])->toBe(['en', 'he'])
+        ->and(collect($res['breadables'])->pluck('key')->all())->toBe(['mcp-articles'])
+        ->and($res['breadables'][0]['can'])->toBe(['browse']);
+});
+
+it('describes a breadable\'s form as JSON Schema', function () {
+    [, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'describe_breadable', ['breadable' => 'mcp-articles']);
+
+    expect($res['form']['required'])->toBe(['title'])
+        ->and($res['form']['properties']['title']['type'])->toBe('string')
+        ->and($res['form']['properties']['title']['x-validation'])->toBe(['required', 'string', 'max:20'])
+        ->and($res['can']['edit'])->toBe(['en', 'he'])
+        ->and(collect($res['columns'])->pluck('data'))->toContain('title');
+});
+
+it('browses and reads in the locale asked for', function () {
+    $token = mcpToken(['models.mcp-articles.*']);
+
+    [, $rows] = mcpTool($token, 'browse', ['breadable' => 'mcp-articles', 'locale' => 'he']);
+    expect($rows['total'])->toBe(1)->and($rows['rows'][0]['title'])->toBe('שלום');
+
+    [, $read] = mcpTool($token, 'read', ['breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'locale' => 'en']);
+    expect($read['values']['title'])->toBe('Hello')->and($read['values']['content'])->toBe('Body');
+});
+
+it('creates a record and returns its id', function () {
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'create', [
+        'breadable' => 'mcp-articles', 'locale' => 'en', 'values' => ['title' => 'New one'],
+    ]);
+
+    expect($failed)->toBeFalse()->and($res['saved'])->toBeTrue()
+        ->and(McpArticle::find($res['id'])->getTranslation('title', 'en'))->toBe('New one');
+});
+
+it('updates only the fields sent, keeps a revision, and restores it', function () {
+    $token = mcpToken(['models.mcp-articles.*']);
+    $id = (string)$this->article->id;
+
+    [$failed] = mcpTool($token, 'update', ['breadable' => 'mcp-articles', 'id' => $id, 'locale' => 'en', 'values' => ['title' => 'Changed']]);
+    expect($failed)->toBeFalse();
+
+    $this->article->refresh();
+    expect($this->article->getTranslation('title', 'en'))->toBe('Changed')
+        ->and($this->article->getTranslation('content', 'en'))->toBe('Body')
+        ->and($this->article->getTranslation('title', 'he'))->toBe('שלום');
+
+    [, $read] = mcpTool($token, 'read', ['breadable' => 'mcp-articles', 'id' => $id, 'locale' => 'en']);
+    expect($read['revisions'])->toHaveCount(1);
+
+    mcpTool($token, 'restore_revision', ['breadable' => 'mcp-articles', 'id' => $id, 'locale' => 'en', 'rev' => $read['revisions'][0]['rev']]);
+    expect($this->article->refresh()->getTranslation('title', 'en'))->toBe('Hello');
+});
+
+it('reads and saves an update in the same locale, the one the user may edit', function () {
+    // reading opens on "en", editing only in "he": an update must not carry en's values into he
+    $token = mcpToken(['models.mcp-articles.read', 'models.mcp-articles.edit:he']);
+
+    [$failed] = mcpTool($token, 'update', ['breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'values' => ['title' => 'חדש']]);
+    expect($failed)->toBeFalse();
+
+    $this->article->refresh();
+    expect($this->article->getTranslation('title', 'he'))->toBe('חדש')
+        ->and($this->article->getTranslation('content', 'he'))->toBe('גוף')
+        ->and($this->article->getTranslation('title', 'en'))->toBe('Hello');
+});
+
+it('says which fields to fix, and saves nothing, when values are invalid', function () {
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'update', [
+        'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'locale' => 'en',
+        'values'    => ['title' => str_repeat('x', 30)],
+    ]);
+
+    expect($failed)->toBeTrue()->and($res)->toContain('- title:')
+        ->and($this->article->refresh()->getTranslation('title', 'en'))->toBe('Hello');
+});
+
+it('refuses fields the form does not have', function () {
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'update', [
+        'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'values' => ['nope' => 1],
+    ]);
+
+    expect($failed)->toBeTrue()->and($res)->toContain('No such fields: nope');
+});
+
+it('refuses what the user may not do', function () {
+    $token = mcpToken(['models.mcp-articles.read']);
+
+    [$failed, $res] = mcpTool($token, 'update', [
+        'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'locale' => 'en', 'values' => ['title' => 'X'],
+    ]);
+    expect($failed)->toBeTrue()->and($res)->toContain('Not permitted');
+
+    [$failed] = mcpTool($token, 'delete', ['breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'confirm' => true]);
+    expect($failed)->toBeTrue()->and(McpArticle::count())->toBe(1);
+});
+
+it('deletes only once confirmed', function () {
+    $token = mcpToken(['models.mcp-articles.*']);
+    $args = ['breadable' => 'mcp-articles', 'id' => (string)$this->article->id];
+
+    [$failed] = mcpTool($token, 'delete', $args);
+    expect($failed)->toBeTrue()->and(McpArticle::count())->toBe(1);
+
+    [$failed] = mcpTool($token, 'delete', [...$args, 'confirm' => true]);
+    expect($failed)->toBeFalse()->and(McpArticle::count())->toBe(0);
+});
+
+it('reads and updates a page', function () {
+    $token = mcpToken(['pages.home.*']);
+
+    [, $schema] = mcpTool($token, 'describe_page', ['page' => 'home']);
+    expect($schema['form']['properties'])->toHaveKey('hero_title');
+
+    [$failed] = mcpTool($token, 'update_page', ['page' => 'home', 'locale' => 'en', 'values' => ['hero_title' => 'Welcome']]);
+    expect($failed)->toBeFalse();
+
+    [, $page] = mcpTool($token, 'read_page', ['page' => 'home', 'locale' => 'en']);
+    expect($page['values']['hero_title'])->toBe('Welcome');
+});
+
+it('lists notifications and marks them read', function () {
+    $token = mcpToken([]);
+    $user = JasmineUser::latest('id')->first();
+    $user->notifications()->create([
+        'id'   => (string)Str::uuid(),
+        'type' => 'test',
+        'data' => ['title' => 'Hi'],
+    ]);
+
+    [, $res] = mcpTool($token, 'list_notifications');
+    expect($res['total'])->toBe(1);
+
+    mcpTool($token, 'mark_all_notifications_read');
+    expect($user->unreadNotifications()->count())->toBe(0);
+});
+
+it('answers the API\'s save with the saved record\'s id', function () {
+    $this->withToken(mcpToken(['models.mcp-articles.*']))
+        ->postJson('/jasmine/api/bread/mcp-articles/create', ['_locale' => 'en', 'v' => ['title' => 'Via API']])
+        ->assertOk()
+        ->assertJsonPath('id', fn($id) => McpArticle::find($id)?->getTranslation('title', 'en') === 'Via API');
+});
+
+it('edits a user\'s permissions through the users breadable', function () {
+    $token = mcpToken(['models.jasmine-users.*']);
+    $user = JasmineUser::factory()->create(['permissions' => []]);
+
+    [, $schema] = mcpTool($token, 'describe_breadable', ['breadable' => 'jasmine-users']);
+    expect($schema['form']['properties']['permissions']['items']['enum'])->toContain('models.mcp-articles.edit:he');
+
+    [$failed] = mcpTool($token, 'update', [
+        'breadable' => 'jasmine-users', 'id' => (string)$user->id,
+        'values'    => ['permissions' => ['models.mcp-articles.browse']],
+    ]);
+
+    $user->refresh();
+    expect($failed)->toBeFalse()
+        ->and($user->permissions->toArray())->toBe(['models.mcp-articles.browse'])
+        ->and($user->name)->not->toBeEmpty();
+});
+
+it('shows the dashboard cards', function () {
+    [$failed, $cards] = mcpTool(mcpToken([]), 'dashboard');
+
+    expect($failed)->toBeFalse()->and($cards)->toBeArray();
+});
+
+it('leaves the fake data tools out in production', function () {
+    app()['env'] = 'production';
+
+    $names = collect(mcpPost(mcpToken([]), 'tools/list')->assertOk()->json('result.tools'))->pluck('name');
+
+    expect($names)->toContain('overview')->not->toContain('fake_records', 'fake_page');
+});

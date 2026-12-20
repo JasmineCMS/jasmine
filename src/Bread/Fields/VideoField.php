@@ -11,4 +11,14 @@ class VideoField extends AbstractField
 
         return $array;
     }
+
+    protected function valueJsonSchema(): array {
+        return [
+            'type'       => ['object', 'null'],
+            'properties' => [
+                'type' => ['enum' => ['youtube', 'vimeo', 'url', null]],
+                'url'  => ['type' => ['string', 'null'], 'format' => 'uri'],
+            ],
+        ];
+    }
 }
