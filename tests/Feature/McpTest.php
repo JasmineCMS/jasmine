@@ -21,6 +21,8 @@ class McpArticle extends Article
         return new FieldsManifest([new Section(12, 'main', [
             InputField::for('title')->setValidation(['required', 'string', 'max:20']),
             TextareaField::for('content'),
+            // on the form, but not a column the model keeps
+            InputField::for('ghost'),
         ])]);
     }
 
@@ -265,4 +267,40 @@ it('leaves the fake data tools out in production', function () {
     $names = collect(mcpPost(mcpToken([]), 'tools/list')->assertOk()->json('result.tools'))->pluck('name');
 
     expect($names)->toContain('overview')->not->toContain('fake_records', 'fake_page');
+});
+
+it('reads the form\'s fields as values, and the record\'s other attributes apart', function () {
+    [, $read] = mcpTool(mcpToken(['models.mcp-articles.*']), 'read', [
+        'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'locale' => 'en',
+    ]);
+
+    expect(array_keys($read['values']))->toBe(['title', 'content', 'ghost'])
+        ->and($read['values']['ghost'])->toBeNull()
+        ->and($read['other_attributes'])->toHaveKey('author_id');
+});
+
+it('reads every field of a page nobody saved yet', function () {
+    [, $page] = mcpTool(mcpToken(['pages.home.*']), 'read_page', ['page' => 'home', 'locale' => 'en']);
+
+    expect($page['values'])->toHaveKeys(['hero_title', 'hero_slider']);
+});
+
+it('says what a save changed, and warns about fields it did not keep', function () {
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'update', [
+        'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'locale' => 'en',
+        'values'    => ['title' => 'Changed', 'ghost' => 'boo'],
+    ]);
+
+    expect($failed)->toBeFalse()
+        ->and($res['changed'])->toBe(['title'])
+        ->and($res['not_stored'])->toBe(['ghost'])
+        ->and($res['warning'])->toContain('ghost');
+});
+
+it('names the fields in validation errors as the agent sent them', function () {
+    [, $res] = mcpTool(mcpToken(['models.mcp-articles.*']), 'create', [
+        'breadable' => 'mcp-articles', 'locale' => 'en', 'values' => ['title' => ''],
+    ]);
+
+    expect($res)->toContain('- title:')->not->toContain('v.title');
 });

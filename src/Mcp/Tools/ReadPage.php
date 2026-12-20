@@ -14,7 +14,8 @@ class ReadPage extends JasmineTool
 
     protected string $description = <<<'TXT'
 A page's content: its values (the shape describe_page's "form" gives, which update_page takes back)
-and revisions. Pass "rev" to see an old revision's values.
+and revisions. Each revision is named by when a save happened and holds the content from before that
+save. Pass "rev" to see an old revision's values.
 TXT;
 
     public function schema(JsonSchema $schema): array {
@@ -30,7 +31,7 @@ TXT;
         if ($page instanceof Response) return $page;
 
         $res = $this->readForm('page.edit', ['jasminePage' => $page->key],
-            array_filter(['rev' => $request->get('rev'), ...$this->localeParam($request)]));
+            array_filter(['rev' => $request->get('rev'), ...$this->localeParam($request)]), $page, $this->pageModel($page));
         if ($res instanceof Response) return $res;
 
         unset($res['id']);

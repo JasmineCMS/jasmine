@@ -22,7 +22,7 @@ TXT;
             'breadable' => $schema->string()->description('The breadable\'s key, from overview.')->required(),
             'id'        => $schema->string()->required(),
             'confirm'   => $schema->boolean()->description('Must be true: the user agreed to delete it.')->required(),
-            'locale'    => $schema->string()->description('Content locale (e.g. "en"), for localized breadables and pages. Defaults to the first one you may use.'),
+            'locale'    => $schema->string()->description('For a localized breadable: the locale whose delete permission is checked. The record goes in every locale.'),
         ];
     }
 

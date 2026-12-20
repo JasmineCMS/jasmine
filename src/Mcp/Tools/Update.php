@@ -37,14 +37,18 @@ TXT;
         $params = ['breadable' => $breadable->key, 'breadableId' => $id];
         $locale = $this->editLocaleParam($request, $breadable);
 
-        $current = $this->api('GET', 'bread.edit', $params, $locale);
-        if ($current instanceof Response) return $current;
+        $before = $this->currentForm('bread.edit', $params, $locale, $breadable, $model);
+        if ($before instanceof Response) return $before;
 
-        $form = $this->form($breadable, $model, (array)($current['ent'] ?? []), (array)$request->get('values', []));
+        $sent = (array)$request->get('values', []);
+        $form = $this->form($breadable, $model, $before, $sent);
         if ($form instanceof Response) return $form;
 
         $res = $this->api('PUT', 'bread.edit', $params, ['v' => $form, ...$locale]);
+        if ($res instanceof Response) return $res;
 
-        return $res instanceof Response ? $res : $this->json(['saved' => true, 'id' => $res['id'] ?? $id]);
+        $after = $this->currentForm('bread.edit', $params, $locale, $breadable, $model->refresh());
+
+        return $this->json(['saved' => true, 'id' => $id, ...(is_array($after) ? $this->saveReport($before, $after, $sent) : [])]);
     }
 }

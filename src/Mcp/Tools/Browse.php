@@ -26,7 +26,7 @@ TXT;
             'sort_by'   => $schema->string()->description('A sortable column.'),
             'sort'      => $schema->string()->enum(['asc', 'desc']),
             'page'      => $schema->integer()->description('From 1.'),
-            'per_page'  => $schema->integer()->description('One of the breadable\'s per_page_options.'),
+            'per_page'  => $schema->integer()->description('One of the breadable\'s per_page_options; the first of them by default.'),
             'locale'    => $schema->string()->description('Content locale (e.g. "en"), for localized breadables and pages. Defaults to the first one you may use.'),
         ];
     }

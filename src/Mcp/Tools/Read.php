@@ -13,8 +13,9 @@ class Read extends JasmineTool
     protected string $name = 'read';
 
     protected string $description = <<<'TXT'
-A record's edit form: its values (the shape describe_breadable's "form" gives, which update takes back),
-title, public URL and revisions. Pass "rev" to see an old revision's values.
+A record's edit form: its values (every field of describe_breadable's "form", in the shape update
+takes back), its other attributes (shown, not editable here), title, public URL and revisions.
+Each revision is named by when a save happened and holds the values from before that save. Pass "rev" to see an old revision's values.
 TXT;
 
     public function schema(JsonSchema $schema): array {
@@ -30,10 +31,15 @@ TXT;
         $breadable = $this->breadable((string)$request->get('breadable'));
         if ($breadable instanceof Response) return $breadable;
 
+        $model = $this->record($breadable, (string)$request->get('id'));
+        if ($model instanceof Response) return $model;
+
         $res = $this->readForm(
             'bread.edit',
             ['breadable' => $breadable->key, 'breadableId' => $request->get('id')],
             array_filter(['rev' => $request->get('rev'), ...$this->localeParam($request)]),
+            $breadable,
+            $model,
         );
 
         return $res instanceof Response ? $res : $this->json($res);

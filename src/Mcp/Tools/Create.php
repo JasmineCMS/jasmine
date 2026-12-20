@@ -3,6 +3,7 @@
 namespace Jasmine\Jasmine\Mcp\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Model;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
@@ -33,6 +34,17 @@ TXT;
         $res = $this->api('POST', 'bread.create', ['breadable' => $breadable->key],
             ['v' => $form, ...$this->localeParam($request)]);
 
-        return $res instanceof Response ? $res : $this->json(['saved' => true, 'id' => $res['id'] ?? null]);
+        if ($res instanceof Response) return $res;
+
+        $id = $res['id'] ?? null;
+        $report = [];
+        if ($id !== null && ($model = $this->record($breadable, $id)) instanceof Model) {
+            $after = $this->currentForm('bread.edit', ['breadable' => $breadable->key, 'breadableId' => $id],
+                $this->localeParam($request), $breadable, $model);
+            if (is_array($after)) $report = $this->saveReport([], $after, (array)$request->get('values', []));
+            unset($report['changed']);
+        }
+
+        return $this->json(['saved' => true, 'id' => $id, ...$report]);
     }
 }

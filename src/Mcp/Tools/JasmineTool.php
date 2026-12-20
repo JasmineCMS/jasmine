@@ -53,7 +53,7 @@ abstract class JasmineTool extends Tool
         foreach ($errors as $key => $messages) {
             // the form posts the fields under "v"
             $field = preg_replace('/^v\./', '', $key);
-            foreach ((array)$messages as $m) $lines[] = "- $field: $m";
+            foreach ((array)$messages as $m) $lines[] = "- $field: " . preg_replace('/\bv\.(?=\S)/', '', $m);
         }
 
         return "Nothing was saved; fix these and try again:\n" . implode("\n", $lines);
@@ -167,24 +167,74 @@ abstract class JasmineTool extends Tool
             ?? Response::error("There is no {$breadable->class::getSingularName()} with id \"$id\".");
     }
 
-    /** Read a record's or page's edit form through the API: its values, title and revisions. */
-    protected function readForm(string $route, array $params, array $query): array|Response {
+    /**
+     * Read a record's or page's edit form through the API: its form values (every field, with its
+     * default where it has none yet), the record's other attributes, its title and revisions.
+     */
+    protected function readForm(
+        string $route,
+        array $params,
+        array $query,
+        BreadableContext $breadable,
+        Model&BreadableInterface $model,
+    ): array|Response {
         $res = $this->api('GET', $route, $params, $query);
         if ($res instanceof Response) return $res;
+
+        $ent = (array)($res['ent'] ?? []);
+        $values = $this->form($breadable, $model, $ent, []);
+        if ($values instanceof Response) return $values;
 
         return array_filter([
             'id'              => $res['id'] ?? null,
             'title'           => $res['title'] ?? null,
             'public_url'      => $res['publicUrl'] ?? null,
             'locale'          => $res['locale'] ?? null,
-            'values'          => (object)($res['ent'] ?? []),
-            'loaded_revision' => $res['loadedRev'] ?? null,
-            'revisions'       => array_map(fn(array $r) => [
+            'values'          => (object)$values,
+            // shown, not editable: what the record holds beyond its form
+            'other_attributes' => $this->isPage($breadable) || !($other = array_diff_key($ent, $values)) ? null : (object)$other,
+            'loaded_revision'  => $res['loadedRev'] ?? null,
+            'revisions'        => array_map(fn(array $r) => [
                 'rev'    => $r['rev'],
                 'locale' => $r['locale'],
                 'by'     => $r['user']['name'] ?? null,
             ], $res['revisions'] ?? []),
         ], fn($v) => $v !== null);
+    }
+
+    /**
+     * What a save did: the fields whose stored value changed, and the fields sent that are not
+     * stored as sent (the model does not keep them, or a saving hook changed them).
+     *
+     * @param array<string, mixed> $before the form values before the save, none for a new record
+     * @param array<string, mixed> $after  the form values read back after it
+     * @param array<string, mixed> $sent   the fields the agent sent
+     */
+    protected function saveReport(array $before, array $after, array $sent): array {
+        // loosely: the form round-trips numbers as strings and the like
+        $changed = array_values(array_filter(array_keys($after), fn($k) => ($before[$k] ?? null) != $after[$k]));
+        $notStored = array_values(array_filter(array_keys($sent), fn($k) => ($after[$k] ?? null) != $sent[$k]));
+
+        return array_filter([
+            'changed'    => $changed,
+            'not_stored' => $notStored,
+            'warning'    => $notStored ? 'These fields were sent but are not stored as sent: ' . implode(', ', $notStored)
+                . '. The record may not keep them, or a saving hook changed them; read it to see what it holds.' : null,
+        ], fn($v) => $v !== null && $v !== []);
+    }
+
+    /** The current form values of a record or page, for comparing before and after a save. */
+    protected function currentForm(
+        string $route,
+        array $params,
+        array $query,
+        BreadableContext $breadable,
+        Model&BreadableInterface $model,
+    ): array|Response {
+        $res = $this->api('GET', $route, $params, $query);
+        if ($res instanceof Response) return $res;
+
+        return $this->form($breadable, $model, (array)($res['ent'] ?? []), []);
     }
 
     protected function isPage(BreadableContext $breadable): bool {

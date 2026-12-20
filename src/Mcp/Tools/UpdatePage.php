@@ -33,14 +33,18 @@ TXT;
         $params = ['jasminePage' => $page->key];
         $locale = $this->editLocaleParam($request, $page);
 
-        $current = $this->api('GET', 'page.edit', $params, $locale);
-        if ($current instanceof Response) return $current;
+        $before = $this->currentForm('page.edit', $params, $locale, $page, $this->pageModel($page));
+        if ($before instanceof Response) return $before;
 
-        $form = $this->form($page, $this->pageModel($page), (array)($current['ent'] ?? []), (array)$request->get('values', []));
+        $sent = (array)$request->get('values', []);
+        $form = $this->form($page, $this->pageModel($page), $before, $sent);
         if ($form instanceof Response) return $form;
 
         $res = $this->api('PUT', 'page.edit', $params, ['v' => $form, ...$locale]);
+        if ($res instanceof Response) return $res;
 
-        return $res instanceof Response ? $res : $this->json(['saved' => true]);
+        $after = $this->currentForm('page.edit', $params, $locale, $page, $this->pageModel($page));
+
+        return $this->json(['saved' => true, ...(is_array($after) ? $this->saveReport($before, $after, $sent) : [])]);
     }
 }
