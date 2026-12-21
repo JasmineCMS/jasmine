@@ -504,3 +504,35 @@ it('leaves closed cards off the dashboard', function () {
 
     expect($ids)->toContain('mcp-open')->not->toContain('mcp-closed');
 });
+
+describe('the users breadable, by the app\'s rule', function () {
+    afterEach(fn() => JasmineUser::mcpEnabledUsing(null));
+
+    it('is open to agents until the app sets a rule', function () {
+        [, $overview] = mcpTool(mcpToken(['models.jasmine-users.*']), 'overview');
+
+        expect(array_column($overview['breadables'], 'key'))->toContain('jasmine-users');
+    });
+
+    it('follows the rule, given the user the agent acts as', function () {
+        $seen = null;
+        JasmineUser::mcpEnabledUsing(function (JasmineUser $agent) use (&$seen) {
+            $seen = $agent;
+
+            return $agent->email === 'boss@example.com';
+        });
+
+        $token = mcpToken(['models.jasmine-users.*']);
+        [, $overview] = mcpTool($token, 'overview');
+        [$failed, $res] = mcpTool($token, 'browse', ['breadable' => 'jasmine-users']);
+
+        expect(array_column($overview['breadables'], 'key'))->not->toContain('jasmine-users')
+            ->and($failed)->toBeTrue()->and($res)->toContain('not open to agents')
+            ->and($seen)->toBeInstanceOf(JasmineUser::class)
+            ->and($seen->permissions->getArrayCopy())->toBe(['models.jasmine-users.*']);
+
+        JasmineUser::where('id', $seen->id)->update(['email' => 'boss@example.com']);
+
+        expect(mcpTool($token, 'browse', ['breadable' => 'jasmine-users'])[0])->toBeFalse();
+    });
+});

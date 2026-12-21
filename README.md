@@ -142,6 +142,15 @@ kept from them with `->mcp(false)`:
 Jasmine::registerDashboardCard('revenue', Card::vue($sfc, $props)->mcp(false));
 ```
 
+Jasmine's own users breadable takes a rule instead, set in your `AppServiceProvider`'s `boot()`. The rule
+gets the user the agent acts as:
+
+```php
+JasmineUser::mcpEnabledUsing(fn(JasmineUser $agent) => $agent->admin);
+```
+
+A class of yours can take a rule the same way: implement `McpToggleable` and use `McpEnabledUsing`.
+
 What is kept from agents is left out of `overview`, `search` and `dashboard`, and every tool refuses to
 open it. Only the MCP server is affected: people and API clients still reach it, with their permissions.
 Your own tools decide for themselves; `JasmineTool::enabledInMcp($classOrCard)` tells them.

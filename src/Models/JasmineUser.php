@@ -25,6 +25,8 @@ use Jasmine\Jasmine\Bread\Manifest\Column;
 use Jasmine\Jasmine\Bread\Manifest\Section;
 use Jasmine\Jasmine\Database\Factories\JasmineUserFactory;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
+use Jasmine\Jasmine\Mcp\McpEnabledUsing;
+use Jasmine\Jasmine\Mcp\McpToggleable;
 use Jasmine\Jasmine\Notifications\OnboardingInvite;
 
 /**
@@ -37,7 +39,7 @@ use Jasmine\Jasmine\Notifications\OnboardingInvite;
  * @property string      $otp_secret
  * @property string      $webauthn_user_handle
  */
-class JasmineUser extends Authenticatable implements BreadableInterface
+class JasmineUser extends Authenticatable implements BreadableInterface, McpToggleable
 {
     use Breadable {
         browseActions as private defaultBrowseActions;
@@ -45,6 +47,8 @@ class JasmineUser extends Authenticatable implements BreadableInterface
 
     /** @use HasFactory<JasmineUserFactory> */
     use HasFactory, Notifiable;
+
+    use McpEnabledUsing;
 
     protected static string $factory = JasmineUserFactory::class;
 
