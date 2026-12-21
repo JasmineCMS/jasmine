@@ -3,6 +3,7 @@
 namespace Jasmine\Jasmine\Mcp\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Jasmine\Jasmine\Facades\Jasmine;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
@@ -23,7 +24,24 @@ TXT;
 
     public function handle(Request $request): Response {
         $res = $this->api('GET', 'search', [], ['q' => (string)$request->get('q')]);
+        if ($res instanceof Response) return $res;
 
-        return $res instanceof Response ? $res : $this->json($res);
+        // the admin's search finds in everything; agents get only what is open to them
+        $closedPages = [];
+        foreach (Jasmine::getPages() as $slug => $class) {
+            if (!self::enabledInMcp($class)) $closedPages[] = route('jasmine.page.edit', $slug);
+        }
+
+        $groups = [];
+        foreach ($res['groups'] ?? [] as $group) {
+            if ($group['key'] === 'pages') {
+                $group['items'] = array_values(array_filter($group['items'], fn(array $item) => !in_array($item['url'], $closedPages, true)));
+                if ($group['items'] === []) continue;
+            } elseif (($class = Jasmine::getBreadables()[$group['key']] ?? null) && !self::enabledInMcp($class)) continue;
+
+            $groups[] = $group;
+        }
+
+        return $this->json(['groups' => $groups]);
     }
 }

@@ -10,6 +10,7 @@ use Jasmine\Jasmine\Bread\Manifest\FieldsManifest;
 use Jasmine\Jasmine\Facades\Jasmine;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
 use Jasmine\Jasmine\Mcp\ApiBridge;
+use Jasmine\Jasmine\Mcp\McpToggleable;
 use Jasmine\Jasmine\Models\JasminePage;
 use Jasmine\Jasmine\Models\JasmineUser;
 use Laravel\Mcp\Request;
@@ -78,17 +79,33 @@ abstract class JasmineTool extends Tool
         /** @var class-string<Model&BreadableInterface>|null $class */
         $class = Jasmine::getBreadables()[$key] ?? null;
 
-        return $class
-            ? new BreadableContext($key, $class)
-            : Response::error("There is no breadable \"$key\". The overview tool lists them.");
+        if (!$class) return Response::error("There is no breadable \"$key\". The overview tool lists them.");
+        if (!self::enabledInMcp($class)) return Response::error("The breadable \"$key\" is not open to agents.");
+
+        return new BreadableContext($key, $class);
     }
 
     protected function page(string $key): BreadableContext|Response {
         $class = Jasmine::getPage($key);
 
-        return $class
-            ? new BreadableContext($key, $class)
-            : Response::error("There is no page \"$key\". The overview tool lists them.");
+        if (!$class) return Response::error("There is no page \"$key\". The overview tool lists them.");
+        if (!self::enabledInMcp($class)) return Response::error("The page \"$key\" is not open to agents.");
+
+        return new BreadableContext($key, $class);
+    }
+
+    /**
+     * Whether agents may reach it: anything not {@see McpToggleable} may.
+     *
+     * @param object|class-string $thing a breadable's or page's class, or a card
+     */
+    public static function enabledInMcp(object|string $thing): bool {
+        if (is_string($thing)) {
+            if (!is_subclass_of($thing, McpToggleable::class)) return true;
+            $thing = new $thing;
+        }
+
+        return !$thing instanceof McpToggleable || $thing->mcpEnabled();
     }
 
     /** @return array<string, AbstractField> the form's fields by name */

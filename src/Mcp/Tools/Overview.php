@@ -27,6 +27,7 @@ TXT;
         $breadables = [];
         foreach (Jasmine::getBreadables() as $key => $class) {
             /** @var class-string<Model&BreadableInterface> $class */
+            if (!self::enabledInMcp($class)) continue;
             $context = new BreadableContext($key, $class);
             $can = array_values(array_filter(
                 ['browse', 'read', 'add', 'edit', 'delete'],
@@ -45,6 +46,7 @@ TXT;
 
         $pages = [];
         foreach (Jasmine::getPages() as $key => $class) {
+            if (!self::enabledInMcp($class)) continue;
             $context = new BreadableContext($key, $class);
             $can = array_values(array_filter(['read', 'edit'], fn(string $action) => $context->allows($user, $action)));
             if ($can === []) continue;

@@ -120,6 +120,32 @@ authentication's job, as laravel/mcp's `Mcp::oauthRoutes()` does for Passport. D
 session (the `web` group): agents send bearer tokens. `Jasmine::mcp()` also takes a server class, to
 serve one extending `JasmineServer`.
 
+#### Keeping things from agents
+
+A breadable or page is open to agents unless it implements `McpToggleable`. Keep one from them always
+with the `DisabledInMcp` trait:
+
+```php
+use Jasmine\Jasmine\Mcp\DisabledInMcp;
+use Jasmine\Jasmine\Mcp\McpToggleable;
+
+class Invoice extends Model implements BreadableInterface, McpToggleable
+{
+    use Breadable, DisabledInMcp;
+}
+```
+
+or decide for yourself, each time an agent asks, with your own `mcpEnabled(): bool`. A dashboard card is
+kept from them with `->mcp(false)`:
+
+```php
+Jasmine::registerDashboardCard('revenue', Card::vue($sfc, $props)->mcp(false));
+```
+
+What is kept from agents is left out of `overview`, `search` and `dashboard`, and every tool refuses to
+open it. Only the MCP server is affected: people and API clients still reach it, with their permissions.
+Your own tools decide for themselves; `JasmineTool::enabledInMcp($classOrCard)` tells them.
+
 #### Your own tools
 
 Add tools to Jasmine's server in your `AppServiceProvider`:

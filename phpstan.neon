@@ -10,3 +10,8 @@ parameters:
 
     scanFiles:
         - tests/Pest.php
+
+    ignoreErrors:
+        # for apps to use; nothing in Jasmine itself is kept from agents
+        - identifier: trait.unused
+          path: src/Mcp/DisabledInMcp.php

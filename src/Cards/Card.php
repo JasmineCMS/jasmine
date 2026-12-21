@@ -8,6 +8,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Jasmine\Jasmine\Bread\BrowseContext;
+use Jasmine\Jasmine\Mcp\McpToggleable;
 use Jasmine\Jasmine\Models\JasmineUser;
 
 /**
@@ -18,7 +19,7 @@ use Jasmine\Jasmine\Models\JasmineUser;
  * @phpstan-type BladeRenderer callable(Request, BrowseContext): (View|Htmlable|string)
  * @phpstan-type PropsResolver callable(Request, BrowseContext): array<string, mixed>
  */
-class Card
+class Card implements McpToggleable
 {
     public const array METHODS = ['GET', 'POST', 'PUT', 'DELETE'];
 
@@ -28,6 +29,8 @@ class Card
     private int $priority = 50;
 
     private int $width = 4;
+
+    private bool $mcp = true;
 
     private ?string $permission = null;
 
@@ -112,6 +115,17 @@ class Card
 
     public function getType(): string {
         return $this->type;
+    }
+
+    /** Whether agents are shown the card, on the dashboard, by Jasmine's MCP server. */
+    public function mcp(bool $enabled = true): static {
+        $this->mcp = $enabled;
+
+        return $this;
+    }
+
+    public function mcpEnabled(): bool {
+        return $this->mcp;
     }
 
     public function getPriority(): int {

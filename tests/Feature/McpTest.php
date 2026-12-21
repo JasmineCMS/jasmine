@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Article;
+use App\Pages\Home;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,8 +14,11 @@ use Jasmine\Jasmine\Bread\Fields\InputField;
 use Jasmine\Jasmine\Bread\Fields\TextareaField;
 use Jasmine\Jasmine\Bread\Manifest\FieldsManifest;
 use Jasmine\Jasmine\Bread\Manifest\Section;
+use Jasmine\Jasmine\Cards\Card;
 use Jasmine\Jasmine\Facades\Jasmine;
 use Jasmine\Jasmine\Mcp\ApiBridge;
+use Jasmine\Jasmine\Mcp\DisabledInMcp;
+use Jasmine\Jasmine\Mcp\McpToggleable;
 use Jasmine\Jasmine\Mcp\Tools\JasmineTool;
 use Jasmine\Jasmine\Models\JasmineUser;
 use Laravel\Mcp\Request as McpRequest;
@@ -40,6 +44,34 @@ class McpArticle extends Article
     public static function browseableTimestamps(): array {
         return [];
     }
+}
+
+/**
+ * The same articles, kept from agents.
+ */
+class McpClosedArticle extends McpArticle implements McpToggleable
+{
+    use DisabledInMcp;
+}
+
+/**
+ * Open to agents while the app says so.
+ */
+class McpSwitchedArticle extends McpArticle implements McpToggleable
+{
+    public static bool $open = true;
+
+    public function mcpEnabled(): bool {
+        return static::$open;
+    }
+}
+
+/**
+ * A page kept from agents.
+ */
+class ClosedHome extends Home implements McpToggleable
+{
+    use DisabledInMcp;
 }
 
 /**
@@ -402,3 +434,73 @@ it('serves the app\'s own tools to those they are for', function () {
 it('refuses to register what is not a tool', function () {
     Jasmine::registerMcpTool(McpArticle::class);
 })->throws(InvalidArgumentException::class);
+
+describe('kept from agents', function () {
+    beforeEach(function () {
+        Jasmine::registerBreadable(McpClosedArticle::class, false);
+        Jasmine::registerBreadable(McpSwitchedArticle::class, false);
+        Jasmine::registerPage(ClosedHome::class, false);
+        $this->token = mcpToken(['models.mcp-articles.*', 'models.mcp-closed-articles.*', 'models.mcp-switched-articles.*',
+            'pages.home.*', 'pages.closed-home.*']);
+    });
+
+    it('leaves closed breadables and pages out of the overview', function () {
+        [, $overview] = mcpTool($this->token, 'overview');
+
+        expect(array_column($overview['breadables'], 'key'))->toContain('mcp-articles', 'mcp-switched-articles')
+            ->not->toContain('mcp-closed-articles')
+            ->and(array_column($overview['pages'], 'key'))->toContain('home')->not->toContain('closed-home');
+    });
+
+    it('lets no tool open them', function () {
+        $id = (string)$this->article->id;
+
+        foreach ([
+            ['browse', ['breadable' => 'mcp-closed-articles']],
+            ['read', ['breadable' => 'mcp-closed-articles', 'id' => $id]],
+            ['describe_breadable', ['breadable' => 'mcp-closed-articles']],
+            ['update', ['breadable' => 'mcp-closed-articles', 'id' => $id, 'values' => ['title' => 'x']]],
+            ['delete', ['breadable' => 'mcp-closed-articles', 'id' => $id, 'confirm' => true]],
+            ['read_page', ['page' => 'closed-home']],
+            ['update_page', ['page' => 'closed-home', 'values' => []]],
+        ] as [$tool, $args]) {
+            [$failed, $res] = mcpTool($this->token, $tool, $args);
+            expect($failed)->toBeTrue()->and($res)->toContain('not open to agents');
+        }
+
+        expect(McpArticle::find($id)->getTranslation('title', 'en'))->toBe('Hello');
+    });
+
+    it('asks the breadable each time', function () {
+        expect(mcpTool($this->token, 'browse', ['breadable' => 'mcp-switched-articles'])[0])->toBeFalse();
+
+        McpSwitchedArticle::$open = false;
+        try {
+            expect(mcpTool($this->token, 'browse', ['breadable' => 'mcp-switched-articles'])[0])->toBeTrue();
+        } finally {
+            McpSwitchedArticle::$open = true;
+        }
+    });
+
+    it('leaves them out of search', function () {
+        [, $res] = mcpTool($this->token, 'search', ['q' => 'Hello']);
+        $keys = array_column($res['groups'], 'key');
+
+        expect($keys)->toContain('mcp-articles')->not->toContain('mcp-closed-articles');
+
+        [, $res] = mcpTool($this->token, 'search', ['q' => 'Home']);
+        $pages = collect($res['groups'])->firstWhere('key', 'pages')['items'] ?? [];
+
+        expect(array_column($pages, 'title'))->toContain('Home')->not->toContain('Closed Home');
+    });
+});
+
+it('leaves closed cards off the dashboard', function () {
+    Jasmine::registerDashboardCard('mcp-open', Card::blade(fn() => 'open card'));
+    Jasmine::registerDashboardCard('mcp-closed', Card::blade(fn() => 'closed card')->mcp(false));
+
+    [, $cards] = mcpTool(mcpToken([]), 'dashboard');
+    $ids = array_column($cards, 'id');
+
+    expect($ids)->toContain('mcp-open')->not->toContain('mcp-closed');
+});
