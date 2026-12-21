@@ -18,7 +18,7 @@ class Overview extends JasmineTool
     protected string $description = <<<'TXT'
 Start here. Who you are acting as, the content locales, and the breadables (record types, such as
 articles or users) and pages you may open, each with what you may do to it. Your permissions are
-those of the Jasmine user the token belongs to.
+those of the Jasmine user you were signed in as.
 TXT;
 
     public function handle(Request $request): Response {

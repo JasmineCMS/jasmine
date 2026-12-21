@@ -25,9 +25,7 @@ use Jasmine\Jasmine\Http\Middleware\Authenticate;
 use Jasmine\Jasmine\Http\Middleware\AuthenticateSession;
 use Jasmine\Jasmine\Http\Middleware\FileManagerMiddleware;
 use Jasmine\Jasmine\Http\Middleware\MfaConfirmed;
-use Jasmine\Jasmine\Mcp\JasmineServer;
 use Jasmine\Jasmine\Models\JasmineUser;
-use Laravel\Mcp\Facades\Mcp;
 
 class JasmineServiceProvider extends ServiceProvider
 {
@@ -118,9 +116,10 @@ class JasmineServiceProvider extends ServiceProvider
                 Scramble::registerUiRoute($path . '/docs', 'jasmine');
                 Scramble::registerJsonSpecificationRoute($path . '/api.json', 'jasmine');
 
-                // MCP: its tools run the API routes above, so it is only there with them
+                // MCP with Jasmine's API tokens; its tools run the API routes above, so it is only there with them.
+                // Apps with their own authentication mount it themselves, with Jasmine::mcp().
                 if (config('jasmine.routes.mcp.register')) Route::middleware(config('jasmine.routes.mcp.middleware'))
-                    ->group(fn() => Mcp::web(trim(config('jasmine.routes.mcp.path'), '/'), JasmineServer::class)
+                    ->group(fn() => app('jasmine')->mcp(config('jasmine.routes.mcp.path'))
                         ->middleware(ApiMiddleware::class)->name('jasmine.mcp'));
             }
         });

@@ -11,6 +11,7 @@ use Jasmine\Jasmine\Registers\RegistersBreadables;
 use Jasmine\Jasmine\Registers\RegistersCustomAssets;
 use Jasmine\Jasmine\Registers\RegistersDashboardCards;
 use Jasmine\Jasmine\Registers\RegistersLocales;
+use Jasmine\Jasmine\Registers\RegistersMcp;
 use Jasmine\Jasmine\Registers\RegistersOauth2Ssos;
 use Jasmine\Jasmine\Registers\RegistersPages;
 use Jasmine\Jasmine\Registers\RegistersPermissions;
@@ -23,6 +24,7 @@ class Jasmine
     use RegistersCustomAssets;
     use RegistersDashboardCards;
     use RegistersLocales;
+    use RegistersMcp;
     use RegistersOauth2Ssos;
     use RegistersPages;
     use RegistersPermissions;

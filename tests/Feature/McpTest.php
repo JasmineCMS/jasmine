@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\Article;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Jasmine\Jasmine\Bread\BreadableInterface;
@@ -11,7 +14,11 @@ use Jasmine\Jasmine\Bread\Fields\TextareaField;
 use Jasmine\Jasmine\Bread\Manifest\FieldsManifest;
 use Jasmine\Jasmine\Bread\Manifest\Section;
 use Jasmine\Jasmine\Facades\Jasmine;
+use Jasmine\Jasmine\Mcp\ApiBridge;
+use Jasmine\Jasmine\Mcp\Tools\JasmineTool;
 use Jasmine\Jasmine\Models\JasmineUser;
+use Laravel\Mcp\Request as McpRequest;
+use Laravel\Mcp\Response as McpResponse;
 
 class McpArticle extends Article
 {
@@ -32,6 +39,41 @@ class McpArticle extends Article
 
     public static function browseableTimestamps(): array {
         return [];
+    }
+}
+
+/**
+ * An app's own sign-in, as `auth:api` would do it: whoever `X-Test-User` names, on the app's guard.
+ */
+class McpHostAuth
+{
+    public function handle(HttpRequest $request, Closure $next) {
+        $id = $request->header('X-Test-User');
+        if ($id === 'stranger') Auth::setUser(new GenericUser(['id' => 99]));
+        elseif ($id) Auth::setUser(JasmineUser::findOrFail($id));
+
+        return $next($request);
+    }
+}
+
+/**
+ * An app's own tool, shown to those who may browse the articles.
+ */
+class McpAppTool extends JasmineTool
+{
+    protected string $name = 'count_articles';
+
+    protected string $description = 'How many articles there are.';
+
+    public function shouldRegister(): bool {
+        return $this->user()->jCan('models.mcp-articles.browse');
+    }
+
+    public function handle(McpRequest $request): McpResponse {
+        $res = $this->api('GET', 'bread.index', ['breadable' => 'mcp-articles']);
+        if ($res instanceof McpResponse) return $res;
+
+        return $this->json(['user' => $this->user()->email, 'count' => $res['paginator']['total'] ?? null]);
     }
 }
 
@@ -304,3 +346,59 @@ it('names the fields in validation errors as the agent sent them', function () {
 
     expect($res)->toContain('- title:')->not->toContain('v.title');
 });
+
+function hostMcp(?string $user, string $method, array $params = []): TestResponse {
+    return test()->withHeaders($user ? ['X-Test-User' => $user] : [])->postJson('/host/mcp',
+        ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object)$params]);
+}
+
+describe('mounted by the app, behind its own authentication', function () {
+    beforeEach(function () {
+        Jasmine::mcp('/host/mcp')->middleware(McpHostAuth::class);
+        app('router')->getRoutes()->refreshNameLookups();
+    });
+
+    it('acts as the Jasmine user the app signed in, through the API, without a Jasmine token', function () {
+        $user = JasmineUser::factory()->create(['permissions' => ['models.mcp-articles.browse']]);
+
+        $res = hostMcp((string)$user->id, 'tools/call', ['name' => 'browse', 'arguments' => ['breadable' => 'mcp-articles']])
+            ->assertOk()->json('result');
+
+        expect($res['isError'] ?? false)->toBeFalse()
+            ->and($res['content'][0]['text'])->toContain('Hello');
+
+        $denied = hostMcp((string)$user->id, 'tools/call', ['name' => 'delete', 'arguments' => [
+            'breadable' => 'mcp-articles', 'id' => (string)$this->article->id, 'confirm' => true,
+        ]])->assertOk()->json('result');
+
+        expect($denied['isError'])->toBeTrue()
+            ->and(McpArticle::count())->toBe(1);
+    });
+
+    it('turns away a request nobody, or no Jasmine user, signed in', function () {
+        hostMcp(null, 'tools/list')->assertUnauthorized();
+        hostMcp('stranger', 'tools/list')->assertUnauthorized();
+    });
+
+    it('lets no one into the API by naming a user in the request', function () {
+        $this->getJson('/jasmine/api/bread', ['X-' . ApiBridge::USER => '1'])->assertUnauthorized();
+        $this->getJson('/jasmine/api/bread?' . ApiBridge::USER . '=1')->assertUnauthorized();
+    });
+});
+
+it('serves the app\'s own tools to those they are for', function () {
+    Jasmine::registerMcpTool(McpAppTool::class);
+
+    $names = fn(array $permissions) => collect(mcpPost(mcpToken($permissions), 'tools/list')->json('result.tools'))->pluck('name');
+
+    expect($names(['models.mcp-articles.browse']))->toContain('count_articles')
+        ->and($names([]))->not->toContain('count_articles');
+
+    [$failed, $res] = mcpTool(mcpToken(['models.mcp-articles.browse']), 'count_articles');
+
+    expect($failed)->toBeFalse()->and($res['count'])->toBe(1);
+});
+
+it('refuses to register what is not a tool', function () {
+    Jasmine::registerMcpTool(McpArticle::class);
+})->throws(InvalidArgumentException::class);

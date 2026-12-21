@@ -2,11 +2,14 @@
 
 namespace Jasmine\Jasmine\Mcp;
 
+use Jasmine\Jasmine\Facades\Jasmine;
+use Jasmine\Jasmine\Http\Controllers\AuthController;
+use Jasmine\Jasmine\Models\JasmineUser;
 use Laravel\Mcp\Server;
 
 /**
  * Jasmine's MCP server: what a person does in the admin, for agents, through the Jasmine API and as
- * the user whose API token it was given.
+ * the Jasmine user the route's middleware signed in. Mounted with {@see \Jasmine\Jasmine\Jasmine::mcp()}.
  */
 class JasmineServer extends Server
 {
@@ -16,7 +19,7 @@ class JasmineServer extends Server
     public int $defaultPaginationLength = 50;
 
     protected string $instructions = <<<'MARKDOWN'
-        Jasmine is a Laravel CMS. You act as the Jasmine user whose API token you were given, with exactly
+        Jasmine is a Laravel CMS. You act as the Jasmine user you were signed in as, with exactly
         their permissions: anything they may not do is refused.
 
         - Breadables are record types (articles, users, ...); pages are single documents of content.
@@ -55,4 +58,22 @@ class JasmineServer extends Server
         Tools\FakeRecords::class,
         Tools\FakePage::class,
     ];
+
+    /**
+     * Who the agent is: the user the route's middleware put on Jasmine's guard (its API tokens), or
+     * else the request's user, as the app's own authentication left it, which must be a Jasmine user.
+     * Nobody, or someone else, is refused before any tool is listed or called.
+     */
+    protected function boot(): void {
+        $guard = AuthController::guard();
+
+        if (!$guard->hasUser()) {
+            $user = request()->user();
+            abort_unless($user instanceof JasmineUser, 401);
+            $guard->setUser($user);
+        }
+
+        // the app's own tools, after Jasmine's
+        $this->tools = [...$this->tools, ...array_diff(Jasmine::getMcpTools(), $this->tools)];
+    }
 }

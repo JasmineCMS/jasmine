@@ -138,7 +138,8 @@ return [
         'api' => ['register' => true, 'prefix' => 'jasmine/api', 'middleware' => ['api']],
 
         // An MCP server, for agents to do what people do in the admin, with an API token (and its user's
-        // permissions). Its tools run the API routes, so it needs them registered.
+        // permissions). Its tools run the API routes, so it needs them registered. To sign agents in your
+        // own way instead (OAuth, ...), leave this off and mount it yourself with Jasmine::mcp().
         'mcp' => ['register' => env('JASMINE_MCP', false), 'path' => 'jasmine/mcp', 'middleware' => ['api']],
     ],
 ];

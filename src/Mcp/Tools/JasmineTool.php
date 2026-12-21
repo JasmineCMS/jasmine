@@ -37,7 +37,7 @@ abstract class JasmineTool extends Tool
 
         return Response::error(match (true) {
             $status === 422 => $this->validationMessage(is_array($body) ? ($body['errors'] ?? []) : [], $message),
-            $status === 403 => 'Not permitted: the user this token belongs to does not have the permission for this, '
+            $status === 403 => 'Not permitted: the user you act as does not have the permission for this, '
                 . 'in this content locale.' . ($message && $message !== 'Forbidden' ? " ($message)" : ''),
             $status === 404 => 'Not found.' . ($message ? " ($message)" : ''),
             $status === 429 => 'Too many requests; wait and try again.',

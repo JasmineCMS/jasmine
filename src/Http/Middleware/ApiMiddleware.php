@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Support\Header;
 use Jasmine\Jasmine\Http\Controllers\AuthController;
+use Jasmine\Jasmine\Mcp\ApiBridge;
+use Jasmine\Jasmine\Models\JasmineUser;
 use Jasmine\Jasmine\Models\JasmineUserApiToken;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -16,6 +18,14 @@ class ApiMiddleware
     /**  @param Closure(Request): (Response) $next */
     public function handle(Request $request, Closure $next): Response {
         $request->headers->set('Accept', 'application/json');
+
+        // a route run by the MCP server, for the user it signed in, however it did
+        $bridged = $request->attributes->get(ApiBridge::USER);
+        if ($bridged instanceof JasmineUser) {
+            AuthController::guard()->setUser($bridged);
+
+            return $this->asApi($request, $next);
+        }
 
         $key = 'jasmine.api.auth.' . $request->ip();
         $maxAttempts = (int)config('jasmine.auth.rate_limits.api.attempts', 5);
@@ -52,6 +62,11 @@ class ApiMiddleware
 
         $token->forceFill(['last_used_at' => now()])->saveQuietly();
 
+        return $this->asApi($request, $next);
+    }
+
+    /** @param Closure(Request): (Response) $next */
+    private function asApi(Request $request, Closure $next): Response {
         $request->attributes->set('jasmine_api', true);
         $request->headers->set(Header::INERTIA, 'true');
 

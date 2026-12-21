@@ -101,6 +101,37 @@ Connect an MCP client to `https://your-site/jasmine/mcp` (streamable HTTP) with 
 the bearer token. The agent acts as that token's user, with that user's permissions: to limit what an
 agent may do, give it a token of a user with only the permissions it needs.
 
+#### Your own authentication
+
+To sign agents in your own way, such as OAuth through Passport, leave `register` off and mount the server
+in your routes, behind your own middleware, with `Jasmine::mcp()`:
+
+```php
+// routes/ai.php
+Jasmine::mcp('/mcp/cms')
+    ->middleware(['auth:api', CheckToken::using('mcp:use'), 'throttle:120,1']);
+```
+
+The agent acts as the user your middleware signs in, which must be a `JasmineUser` (a class extending
+it will do); without one, every request is refused with a 401. If your users are not Jasmine users, put
+the right one on Jasmine's guard in your middleware (`AuthController::guard()->setUser($jasmineUser)`).
+Discovery and sign-in (`/.well-known/oauth-protected-resource`, the 401's `WWW-Authenticate`) are your
+authentication's job, as laravel/mcp's `Mcp::oauthRoutes()` does for Passport. Don't mount it behind a
+session (the `web` group): agents send bearer tokens. `Jasmine::mcp()` also takes a server class, to
+serve one extending `JasmineServer`.
+
+#### Your own tools
+
+Add tools to Jasmine's server in your `AppServiceProvider`:
+
+```php
+Jasmine::registerMcpTool(PublishNewsletter::class);
+```
+
+A tool extending `Jasmine\Jasmine\Mcp\Tools\JasmineTool` works as the signed-in user (`$this->user()`)
+and can run Jasmine's API routes as them (`$this->api('GET', 'bread.index', [...])`); hide it from users
+who may not use it with `shouldRegister()`.
+
 Every tool runs the API routes, so the MCP server needs them registered (`routes.api.register`), and
 validation, saving hooks, revisions and permission checks apply to agents exactly as they do in the UI.
 Agents learn each breadable's and page's form from its fields: every field describes its value with

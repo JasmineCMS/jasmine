@@ -5,14 +5,22 @@ namespace Jasmine\Jasmine\Mcp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Facade;
+use Jasmine\Jasmine\Http\Controllers\AuthController;
 
 /**
- * Runs a Jasmine API route inside the current request, as the token that made it. The MCP tools go
+ * Runs a Jasmine API route inside the current request, as the user signed in to it. The MCP tools go
  * through the API rather than around it, so its middleware, permission checks, validation, hooks and
  * revisions apply to agents exactly as they do to API clients and the UI.
  */
 final class ApiBridge
 {
+    /**
+     * The request attribute that carries the signed-in user into the API route, which then takes it
+     * instead of a token: however the agent signed in, it was already checked. Attributes come from
+     * the server, never from what a client sends.
+     */
+    public const string USER = 'jasmine_api_user';
+
     /**
      * @param 'GET'|'POST'|'PUT'|'DELETE' $method
      * @param array<string, mixed>        $params route parameters
@@ -37,7 +45,7 @@ final class ApiBridge
         );
         $sub->headers->set('Accept', 'application/json');
         if (!$get) $sub->headers->set('Content-Type', 'application/json');
-        if ($auth = $original->headers->get('Authorization')) $sub->headers->set('Authorization', $auth);
+        $sub->attributes->set(self::USER, AuthController::guard()->user());
 
         $url = $app['url'];
 
