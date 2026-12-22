@@ -51,6 +51,8 @@
     "remove_chip_filter": "הסר מסנן {label}",
     "clear_filters": "נקה הכל",
     "filter_item": "סנן {item}",
+    "yes": "כן",
+    "no": "לא",
     "no_results_found": "לא נמצאו תוצאות.",
     "showing": "מציג {from} עד {to} מתוך {total}",
     "per_page": "{n} / עמוד",

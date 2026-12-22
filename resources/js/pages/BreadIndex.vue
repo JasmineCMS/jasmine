@@ -152,7 +152,8 @@ const parseLabel = useLabel();
 
 /**
  * A filter option by its translation, most specific first: this column's, then
- * any of the breadable's filters', then any filter's. An option with a full
+ * any of the breadable's filters', then any filter's. A boolean (`_T`, `_F`)
+ * nothing translates reads yes or no. An option with a full
  * stop is a value (a domain, a version), never a key, and shows as it is.
  */
 const filterLabel =
@@ -168,7 +169,11 @@ const filterLabel =
       `manifest.filters.${value}`,
     ].find((k) => te(k));
 
-    return hit ? t(hit) : value;
+    if (hit) return t(hit);
+    if (value === '_T') return t('DataTable.yes');
+    if (value === '_F') return t('DataTable.no');
+
+    return value;
   };
 
 const columns = computed<Column[]>((): Column[] =>

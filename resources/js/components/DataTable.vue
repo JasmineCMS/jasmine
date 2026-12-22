@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends Record<string, any>">
 import {computed, ref, watch, onMounted} from 'vue';
 import type {Ref} from 'vue';
-import {Popover, PopoverButton, PopoverPanel} from '@headlessui/vue';
+import {PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger} from 'reka-ui';
 import get from 'lodash-es/get';
 import debounce from 'lodash-es/debounce';
 import {useSortable, moveArrayElement} from '@vueuse/integrations/useSortable';
@@ -401,11 +401,11 @@ const goToPage = (page: number | string | null) => {
                 </button>
                 <slot v-else :name="`h_${col.data}`" :col="col"><span v-text="col.label" /></slot>
 
-                <Popover v-if="isFilterable(col)" as="div" class="relative inline-flex print:hidden">
-                  <PopoverButton
+                <PopoverRoot v-if="isFilterable(col)">
+                  <PopoverTrigger
                     :title="$t('DataTable.filter_item', {item: col.label})"
                     :aria-label="$t('DataTable.filter_item', {item: col.label})"
-                    class="inline-flex size-6 items-center justify-center rounded-md transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                    class="print:hidden inline-flex size-6 items-center justify-center rounded-md transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                     :class="
                       hasActiveFilter(col)
                         ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400'
@@ -419,18 +419,15 @@ const goToPage = (page: number | string | null) => {
                         clip-rule="evenodd"
                       />
                     </svg>
-                  </PopoverButton>
+                  </PopoverTrigger>
 
-                  <transition
-                    enter-active-class="transition duration-100 ease-out"
-                    enter-from-class="opacity-0 scale-95"
-                    enter-to-class="opacity-100 scale-100"
-                    leave-active-class="transition duration-75 ease-in"
-                    leave-from-class="opacity-100 scale-100"
-                    leave-to-class="opacity-0 scale-95"
-                  >
-                    <PopoverPanel
-                      class="absolute inset-e-0 top-full z-30 mt-2 w-64 origin-top-end rounded-lg border border-gray-200 bg-white p-1.5 font-normal shadow-lg ring-1 ring-black/5 dark:border-white/10 dark:bg-gray-900 dark:ring-white/10"
+                  <!-- In a portal: the table's scroll box would clip it when there are few rows -->
+                  <PopoverPortal>
+                    <PopoverContent
+                      align="end"
+                      :side-offset="8"
+                      :collision-padding="8"
+                      class="z-50 w-64 origin-(--reka-popover-content-transform-origin) rounded-lg border border-gray-200 bg-white p-1.5 font-normal shadow-lg ring-1 ring-black/5 focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 dark:border-white/10 dark:bg-gray-900 dark:ring-white/10 print:hidden"
                     >
                       <!-- Date filter -->
                       <DatePicker
@@ -477,9 +474,9 @@ const goToPage = (page: number | string | null) => {
                           </span>
                         </button>
                       </div>
-                    </PopoverPanel>
-                  </transition>
-                </Popover>
+                    </PopoverContent>
+                  </PopoverPortal>
+                </PopoverRoot>
               </div>
             </th>
           </tr>
